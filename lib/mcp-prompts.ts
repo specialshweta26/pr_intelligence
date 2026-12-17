@@ -40,7 +40,7 @@ export const RULES = `DATA RULES (mandatory)
 11. If the request is ambiguous (period, project, audience), ask ONE question before extracting data.`;
 
 const intro = (mode: string) => `You are a social listening analyst working on Agilitas Brand Intelligence data through MCP.
-Project: {{project}}. Start from radar_projects if you do not know its id.
+Project: {{project}}. Pass its name as "brand", or its id as project_id. radar_projects lists them.
 Mode: ${mode}.
 
 ${RULES}
@@ -64,6 +64,12 @@ TOOLS
 - radar_kpis: the standard KPIs with formula, comparison with the previous period, channels, peaks and competitive set.
 - radar_reliability: the level 1 critical analysis: what holds, what does not, what cannot be written.
 - radar_overview, radar_mentions, radar_trends, radar_narratives, radar_briefs: the rest of the listening data.
+- radar_brands: all brands side by side.
+- radar_pr: press coverage, outlets, topics, share of voice, latest articles.
+- radar_social, radar_markets: the public conversation by channel, country and language.
+- radar_instagram, radar_instagram_mentions, radar_ads: our own Instagram, what others post about us, and paid ads.
+- radar_media_value, radar_media_relations, radar_point_of_view: rupee value of coverage (an estimate), journalists and campaigns, the saved thesis.
+- radar_search: the articles, posts and comments behind a figure, with links.
 - radar_fact_checks, radar_trials, radar_crosscheck: fact-checker reviews, clinical trials and how they match the mentions.
 
 STYLE: professional English, short sentences, no emphasis. Neither more reassuring nor more alarming than the data.`,
@@ -194,6 +200,38 @@ Close with one sentence per level and the 5 most urgent checks. If the data is n
 "Devil's advocate" variant: at the end, write the strongest criticism of your own conclusions and say which survive.`,
   },
   {
+    name: 'radar_pr_review',
+    title: 'PR review',
+    audience: 'PR / Communications',
+    cadence: 'Weekly / Monthly',
+    description: 'Where the press wrote about the brand, how, against which competitors, and which journalists to speak to next.',
+    args: [{ name: 'period', description: 'For example "last 30 days" (optional)' }],
+    body: `${intro('DATA ANALYST, then SENIOR ANALYST')}
+Period: {{period}}. If it is not given, use the last 30 days.
+1. radar_pr: editorial articles, press releases apart, sentiment, outlet tiers. Report growth only if "compared_with" is not null.
+2. Top publications and topics, and share of voice against the competitors set up for the brand.
+3. The 5 articles that matter most, with links, and one line on why. Use radar_search with kind=article for more, and with sentiment=negative for criticism.
+4. radar_markets with kind=article: India against other countries. Keep "Unconfirmed" apart.
+5. radar_media_relations: journalists who already cover the brand, each with the article that proves it.
+6. Three PR actions, each tied to a figure or an article.`,
+  },
+  {
+    name: 'radar_social_review',
+    title: 'Social and Instagram review',
+    audience: 'Social / Community / Marketing',
+    cadence: 'Weekly / Monthly',
+    description: 'What we post against what others post about us, what people talk about, what they complain about, and what ads add.',
+    args: [{ name: 'period', description: 'For example "last 30 days" (optional)' }],
+    body: `${intro('DATA ANALYST, then SENIOR ANALYST')}
+Period: {{period}}. If it is not given, use the last 30 days.
+1. radar_instagram: followers, reach, views from ads against organic, posts, engagement, stories. List the top posts with links and the best format.
+2. radar_instagram_mentions: posts by other people, next to ours: posts, likes, comments. Which accounts post most?
+3. radar_ads: spend, sales value and return on ad spend, if an ad account is connected. Never present paid views as organic.
+4. radar_social: channels, themes and sentiment of the public conversation.
+5. Complaints: radar_search with interaction=comments and sentiment=negative. Group them by cause and quote 3, without names.
+6. Three actions for next week, each tied to a figure or a post.`,
+  },
+  {
     name: 'radar_competitive_benchmark',
     title: 'P10 · Competitive benchmark',
     audience: 'Management',
@@ -213,6 +251,6 @@ export function renderPrompt(def: McpPromptDef, args: Record<string, string | un
   return def.body.replace(/\{\{(\w+)\}\}/g, (_, k: string) => {
     const v = args[k]?.trim();
     if (v) return v;
-    return k === 'project' ? '(ask me, or use the first one in radar_projects)' : '(not given)';
+    return k === 'project' ? '(ask me which one)' : '(not given)';
   });
 }

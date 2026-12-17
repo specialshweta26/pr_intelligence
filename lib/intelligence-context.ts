@@ -19,7 +19,11 @@ export async function requestScope(params: IntelligenceParams) {
 
 /** Scope one brand for the intelligence queries. Audience data stays limited to its owner and admins. */
 export async function brandContext(project: Project, scope: IntelligenceScope, user: User) {
-  const mayReadAudience = isAdmin(user) || project.ownerId === user.id;
+  return scopedContext(project, scope, isAdmin(user) || project.ownerId === user.id);
+}
+
+/** The same scope for callers that have already checked who is asking, such as the MCP server with its admin token. */
+export async function scopedContext(project: Project, scope: IntelligenceScope, mayReadAudience: boolean) {
   const connection = mayReadAudience ? await ownedInstagramConnection(project, scope.account) : null;
   return {
     project, scope: { ...scope, brand: project.id, market: scope.market ?? defaultMarket(project.marketMode) },

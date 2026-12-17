@@ -21,6 +21,15 @@ import { L, Section } from '@/components/facts-ui';
 
 export const metadata = { title: 'MCP' };
 
+const questions = [
+  ['Confronta i nostri marchi negli ultimi 30 giorni.', 'Compare our brands over the last 30 days.'],
+  ['Quali testate hanno scritto di Hoka questo mese, e con che tono?', 'Which publications wrote about Hoka this month, and in what tone?'],
+  ['Di cosa si lamentano le persone nei commenti di one8?', 'What do people complain about in the comments on one8?'],
+  ['Su Instagram, quanto pubblichiamo noi e quanto gli altri su Hoka?', 'On Instagram, how do our own Hoka posts compare with what others post about us?'],
+  ['Quanto ha reso la pubblicità di one8 la settimana scorsa?', 'What return did one8’s ads bring last week?'],
+  ['Quali giornalisti hanno scritto di Agilitas?', 'Which journalists have written about Agilitas?'],
+] as const;
+
 function Code({ text }: { text: string }) {
   return (
     <div className="relative mt-1.5 overflow-x-auto rounded-lg border border-[var(--border)] bg-black/30">
@@ -124,6 +133,12 @@ export default async function McpPage() {
             </p>
           </div>
         </div>
+      </Section>
+
+      <Section className="mb-4" title={L(lang, 'Domande da provare', 'Questions to try')}>
+        <ul className="list-disc space-y-1 pl-4 text-xs text-slate-300">
+          {questions.map(([it, en]) => <li key={en}>{L(lang, it, en)}</li>)}
+        </ul>
       </Section>
 
       <Section className="mb-4 overflow-x-auto" title={L(lang, `Strumenti (${MCP_TOOLS.length})`, `Tools (${MCP_TOOLS.length})`)}

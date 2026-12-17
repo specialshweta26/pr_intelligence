@@ -1,9 +1,16 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { headers } from 'next/headers';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { mentions } from '@/lib/db/schema';
 import { radarScopeHeader, readRadarScope, type RadarScope } from '@/lib/radar-scope';
 
+const givenScope = new AsyncLocalStorage<RadarScope>();
+/** Run a report with filters that do not come from the page address. The MCP server has no page, so it passes them here. */
+export const withRadarScope = <T>(scope: RadarScope, run: () => Promise<T>) => givenScope.run(scope, run);
+
 export async function getRadarScope() {
+  const given = givenScope.getStore();
+  if (given) return given;
   let request;
   try {
     request = await headers();

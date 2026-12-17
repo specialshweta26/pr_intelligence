@@ -5,7 +5,7 @@ import { getProjects } from '@/lib/data';
 import { getDb, getMeta } from '@/lib/db';
 import { instagramAudienceItems } from '@/lib/db/schema';
 import { brandContext } from '@/lib/intelligence-context';
-import { getBrandPulse, getIntelligenceEvidence, hasBaseline, type BrandPulseRow } from '@/lib/intelligence-query';
+import { getBrandPulse, getIntelligenceEvidence, hasBaseline, type BrandPulseRow, type IntelligenceContext } from '@/lib/intelligence-query';
 import { followerHistory, periodChange } from '@/lib/metric-history';
 import type { IntelligenceScope } from '@/lib/intelligence-scope';
 import { socialAccountDashboard } from '@/lib/social-accounts';
@@ -76,6 +76,12 @@ export async function brandSnapshot(project: Project, scope: IntelligenceScope, 
   const user = await getCurrentUser();
   if (!user) return null;
   const context = await brandContext(project, scope, user);
+  return snapshotOf(context, scope, latest);
+}
+
+/** The same figures for a scope that is already resolved. */
+export async function snapshotOf(context: Awaited<ReturnType<typeof brandContext>> & IntelligenceContext, scope: IntelligenceScope, latest = 4) {
+  const { project } = context;
   const newest = (kind: 'article' | 'post') => scope.kind && scope.kind !== kind ? { rows: [], total: 0 }
     : getIntelligenceEvidence({ ...context, scope: { ...context.scope, kind } }, { page: 1 }, latest);
   const [pulse, baseline, social, tones, articles, posts] = await Promise.all([

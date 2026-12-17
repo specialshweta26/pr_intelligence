@@ -8,7 +8,8 @@ import { bucketDates, type IntelligenceScope } from '@/lib/intelligence-scope';
 
 type Project = typeof projects.$inferSelect;
 export type IntelligenceContext = { project: Project; scope: IntelligenceScope; instagramAccounts?: string[];
-  /** Owned Instagram accounts that speak for the home market. */ homeAccounts?: string[] };
+  /** Owned Instagram accounts that speak for the home market. */ homeAccounts?: string[];
+  /** Leaves private messages out of every count and list. */ withoutDirectMessages?: boolean };
 
 export const intelligenceMetrics = {
   articles: {
@@ -51,8 +52,9 @@ const likes = numericEngagement('likes');
 const comments = numericEngagement('comments');
 const shares = numericEngagement('shares');
 
-function collection({ project, scope, instagramAccounts, homeAccounts }: IntelligenceContext) {
+function collection({ project, scope, instagramAccounts, homeAccounts, withoutDirectMessages }: IntelligenceContext) {
   const conditions: SQL[] = [];
+  if (withoutDirectMessages) conditions.push(sql`channel <> 'dm'`);
   if (scope.kind) conditions.push(sql`kind = ${scope.kind}`);
   if (scope.source) conditions.push(sql`platform = ${scope.source}`);
   if (scope.account) conditions.push(sql`kind = 'audience'`);
