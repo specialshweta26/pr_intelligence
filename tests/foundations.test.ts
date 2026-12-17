@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { after, before } from 'node:test';
+import { eq } from 'drizzle-orm';
+import { historyDay, periodChange } from '../lib/metric-history';
+import { outletEntry, readVisits } from '../lib/outlets';
+
+const dir = mkdtempSync(join(tmpdir(), 'radar-foundations-'));
+before(() => { process.env.PGLITE_DIR = dir; delete process.env.DATABASE_URL; delete process.env.DEMO_MODE; });
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+test('a reading belongs to the IST day it was taken', () => {
+  assert.equal(historyDay(new Date('2026-12-14T18:29:00Z')), '2026-12-14');
+  assert.equal(historyDay(new Date('2026-12-14T18:31:00Z')), '2026-12-15');
+});
+
+test('growth starts from the last reading before the period and needs two different days', () => {
+  const readings = [{ day: '2026-12-01', value: 100 }, { day: '2026-12-08', value: 130 }, { day: '2026-12-12', value: 120 }];
+  assert.deepEqual(periodChange(readings, '2026-12-05', '2026-12-10'), { delta: 30, from: '2026-12-01', to: '2026-12-08' });
+  assert.deepEqual(periodChange(readings, '2026-11-01', '2026-12-31'), { delta: 20, from: '2026-12-01', to: '2026-12-12' });
+  assert.equal(periodChange(readings, '2026-12-13', '2026-12-14'), null);
+  assert.equal(periodChange(readings.slice(0, 1), '2026-12-01', '2026-12-14'), null);
+});
+
+test('an outlet audience needs a whole number and a named source', () => {
+  const row = { name: 'Mint', tier: '1', category: 'Business', audience: '12,50,000', audienceSource: 'Media kit 2026' };
+  assert.deepEqual(outletEntry(row), { name: 'Mint', tier: 1, category: 'Business', audience: 1_250_000, audienceSource: 'Media kit 2026' });
+  assert.ok('error' in outletEntry({ ...row, audienceSource: ' ' }));
+  assert.ok('error' in outletEntry({ ...row, audience: '1.2m' }));
+  assert.ok('error' in outletEntry({ ...row, tier: '4' }));
+  assert.deepEqual(outletEntry({ ...row, tier: '', category: 'x', audience: '' }), { name: 'Mint', tier: null, category: null, audience: null, audienceSource: null });
+});
+
+test('visits are read as measurement sites print them', () => {
+  assert.deepEqual(['88.5M', '726.1K', '7,26,100', '1.1 m', '565'].map(readVisits), [88_500_000, 726_100, 726_100, 1_100_000, 565]);
+  assert.deepEqual(['', '0', 'abc', '5X', '-3', '3B'].map(readVisits), [null, null, null, null, null, null]);
+});
+
+test('history keeps the newest reading of a day and skips metrics that were not returned', async () => {
+  const { getDb } = await import('../lib/db');
+  const { metricHistory, projects } = await import('../lib/db/schema');
+  const { followerHistory, recordMetrics } = await import('../lib/metric-history');
+  const db = await getDb();
+  const [project] = await db.insert(projects).values({ name: 'History test' }).returning();
+  const save = (followers: number | null, at: string) => recordMetrics(project.id, 'facebook',
+    [{ entity: 'account', key: 'facebook:1', metrics: { followers, likes: undefined } }], new Date(at));
+  await save(3_000_000_001, '2026-12-14T06:00:00Z');
+  await save(10, '2026-12-14T05:00:00Z');
+  assert.equal(await save(null, '2026-12-15T05:00:00Z'), 0);
+  await save(3_000_000_005, '2026-12-15T06:00:00Z');
+  assert.equal((await db.select().from(metricHistory).where(eq(metricHistory.projectId, project.id))).length, 2);
+  assert.deepEqual((await followerHistory(project.id, ['facebook:1'], '2026-12-31')).get('facebook:1'),
+    [{ day: '2026-12-14', value: 3_000_000_001 }, { day: '2026-12-15', value: 3_000_000_005 }]);
+});
+
+test('post counters are stored only when they change and leave with the post', async () => {
+  const { getDb } = await import('../lib/db');
+  const { mentions, metricHistory, projects } = await import('../lib/db/schema');
+  const { recordMentionMetrics } = await import('../lib/metric-history');
+  const db = await getDb();
+  const [project] = await db.insert(projects).values({ name: 'Post history test' }).returning();
+  const now = new Date();
+  const later = (days: number) => new Date(now.getTime() + days * 86_400_000);
+  const [post] = await db.insert(mentions).values({ projectId: project.id, kind: 'post', source: 'reddit', externalId: 'p', content: 'Post',
+    publishedAt: now, engagement: { likes: 5, comments: 1 } }).returning();
+  await db.insert(mentions).values({ projectId: project.id, kind: 'article', source: 'rss', externalId: 'a', content: 'Article', publishedAt: now, engagement: { likes: 9 } });
+  const rows = () => db.select().from(metricHistory).where(eq(metricHistory.projectId, project.id));
+  await recordMentionMetrics(project.id, now);
+  await recordMentionMetrics(project.id, later(1));
+  assert.deepEqual((await rows()).map(({ metric, value }) => [metric, value]).sort(), [['comments', 1], ['likes', 5]]);
+  await db.update(mentions).set({ engagement: { likes: 8, comments: 1 } }).where(eq(mentions.id, post.id));
+  await recordMentionMetrics(project.id, later(2));
+  assert.equal((await rows()).length, 3);
+  await db.delete(mentions).where(eq(mentions.id, post.id));
+  await recordMentionMetrics(project.id, later(3));
+  assert.equal((await rows()).length, 0);
+});
+
+test('the brand itself is always one of the five search terms', async () => {
+  const { getDb } = await import('../lib/db');
+  const { benchmarkEntities, projects } = await import('../lib/db/schema');
+  const { searchInterestData } = await import('../lib/search-interest');
+  const db = await getDb();
+  const [project] = await db.insert(projects).values({ name: 'Search test' }).returning();
+  await db.insert(benchmarkEntities).values([...['A', 'B', 'C', 'D', 'E'].map((name) => ({ projectId: project.id, name, keywords: [name] })),
+    { projectId: project.id, name: 'Own', keywords: ['Own'], isOwnBrand: 1 }]);
+  assert.deepEqual((await searchInterestData(project.id)).map(({ name }) => name), ['Own', 'A', 'B', 'C', 'D']);
+});
+
+test('coverage counts by outlet tier, and spelling variants of an outlet count together', async () => {
+  const { getDb } = await import('../lib/db');
+  const { mentions, outlets, projects } = await import('../lib/db/schema');
+  const { prIntelligence } = await import('../lib/pr-intelligence');
+  const db = await getDb();
+  const [project] = await db.insert(projects).values({ name: 'Tierbrand' }).returning();
+  const article = (id: string, community: string, title: string) => ({ projectId: project.id, kind: 'article' as const, source: 'rss', externalId: id,
+    title, content: title, community, url: `https://${id}.example/story`, publishedAt: new Date(Date.now() - 86_400_000) });
+  await db.insert(mentions).values([article('a', 'Mint', 'Tierbrand opens a flagship store in Mumbai'), article('b', 'MINT', 'Analysts review quarterly results of Tierbrand'),
+    article('c', 'Small Blog', 'Hands on with running shoes by Tierbrand')]);
+  await db.insert(outlets).values({ key: 'mint', name: 'Mint', tier: 1, audience: 500, audienceSource: 'Media kit' });
+  const report = await prIntelligence(project, 7);
+  assert.deepEqual(report.tiers.map(({ tier, count }) => [tier, count]), [[1, 2], [2, 0], [3, 0], ['none', 1]]);
+  assert.equal(report.ids['publication:mint'].length, 2);
+  assert.deepEqual(report.outletAudience, { outlets: 1, of: 2, sum: 500 });
+});
+
+test('team events always reach the chart, extracted ones only when they are notable', async () => {
+  const { getDb } = await import('../lib/db');
+  const { projects, timelineEvents } = await import('../lib/db/schema');
+  const { chartEvents } = await import('../lib/calendar');
+  const db = await getDb();
+  const [project] = await db.insert(projects).values({ name: 'Event test' }).returning();
+  await db.insert(timelineEvents).values([
+    { projectId: project.id, eventDate: '2026-12-10', title: 'Minor story', importance: 1 },
+    { projectId: project.id, eventDate: '2026-12-11', title: 'Big story', importance: 3 },
+    { projectId: project.id, eventDate: '2026-12-09', title: 'Store launch', importance: 1, kind: 'launch' },
+    { projectId: project.id, eventDate: '2026-11-01', title: 'Earlier', importance: 3, kind: 'pr' },
+  ]);
+  const events = await chartEvents(project.id, { start: '2026-12-01', end: '2026-12-15' }, ({ evidenceFrom }) => evidenceFrom, 'one8');
+  assert.deepEqual(events.map(({ title, label, href }) => [title, label, href]), [
+    ['one8: Store launch', 'Launch', '2026-12-08T18:30:00.000Z'], ['one8: Big story', 'From the news', '2026-12-10T18:30:00.000Z']]);
+});
+
+test('a post with a one8-only hashtag counts without the word one8, in JavaScript and in SQL', async () => {
+  const { getDb } = await import('../lib/db');
+  const { mentions, projects } = await import('../lib/db/schema');
+  const { loadProjectCoverage } = await import('../lib/one8-coverage');
+  const { compilePlan, queriesMatching } = await import('../lib/query-plan');
+  const queryPlan = { version: 1 as const, brief: '', updatedAt: '2026-12-15T00:00:00Z', origin: 'manual' as const,
+    concepts: [{ id: 'one8', label: 'one8', role: 'subject' as const, terms: ['one8'] }, { id: 'kohli', label: 'Kohli', role: 'context' as const, terms: ['Kohli'] }],
+    queries: [{ id: 'one8-core', name: 'Core', kind: 'core' as const, all: ['one8'], none: [], enabled: true },
+      { id: 'kohli', name: 'Kohli', kind: 'context' as const, all: ['one8', 'kohli'], none: [], enabled: true }] };
+  const cases: [string, string[]][] = [
+    ['New pair #SeamXVIII', ['one8-core']], ['Race day #one8world with Kohli', ['one8-core', 'kohli']], ['Plain one8 post', ['one8-core']],
+    ['King #ViratKohli #Sneakers', []], ['The seam18 of my jacket', []], ['Sale #one8worldcup', []], ['#one8world dinner at one8 Commune', []],
+  ];
+  const db = await getDb();
+  const [project] = await db.insert(projects).values({ name: 'Hashtag test', queryPlan }).returning();
+  await db.insert(mentions).values(cases.map(([content], index) => ({ projectId: project.id, kind: 'post' as const, source: 'instagram', externalId: `tag-${index}`,
+    content, publishedAt: new Date() })));
+  for (const [text, expected] of cases) assert.deepEqual(queriesMatching(compilePlan(queryPlan), text), expected, text);
+  const kept = await db.select({ content: mentions.content }).from(mentions).where((await loadProjectCoverage(project.id)).where).orderBy(mentions.id);
+  assert.deepEqual(kept.map(({ content }) => content), cases.filter(([, ids]) => ids.length).map(([content]) => content));
+});

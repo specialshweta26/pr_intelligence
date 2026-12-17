@@ -1,0 +1,253 @@
+import { getRadarScope } from '@/lib/radar-scope-server';
+import { topicPostsHref } from '@/lib/radar-evidence';
+import Link from 'next/link';
+import { AlertTriangle, ArrowRight, Eye, Quote, TrendingUp } from 'lucide-react';
+import { getCurrentProject } from '@/lib/data';
+import { getPointOfView, type Citation } from '@/lib/pov';
+import { claudeAvailable } from '@/lib/claude';
+import { PageHeader, EmptyState, fmtNum } from '@/components/ui';
+import { getT } from '@/lib/i18n';
+import { getContentLocale } from '@/lib/content-locale';
+import { GenerateRefresh } from '@/components/generate-refresh';
+import { sourceLabel } from '@/lib/export-data';
+
+export const metadata = { title: 'Point of View' };
+
+const CONF_STYLE: Record<string, string> = {
+  high: 'bg-emerald-500/15 text-emerald-300',
+  medium: 'bg-amber-500/15 text-amber-300',
+  low: 'bg-slate-500/15 text-slate-400',
+};
+const STATUS_STYLE: Record<string, string> = {
+  emerging: 'text-violet-300', rising: 'text-emerald-400',
+  declining: 'text-red-400', stable: 'text-slate-500',
+};
+const KIND_STYLE: Record<string, string> = {
+  trend: 'bg-sky-500/15 text-sky-300',
+  innovation: 'bg-violet-500/15 text-violet-300',
+  concept: 'bg-teal-500/15 text-teal-300',
+  risk: 'bg-red-500/15 text-red-300',
+  opportunity: 'bg-emerald-500/15 text-emerald-300',
+};
+
+const pct = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : ''}${v}%`);
+const sent = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(2)}`);
+/** Note a piè di pagina cliccabili: portano ai post reali che sostengono la frase. */
+function Cites({ ids, byId }: { ids: number[]; byId: Map<number, Citation> }) {
+  if (ids.length === 0) return null;
+  return (
+    <span className="ml-1 inline-flex gap-1 align-super">
+      {ids.map((id) => {
+        const c = byId.get(id);
+        if (!c) return null;
+        return (
+          <Link key={id} href={`/listening?ids=${id}`}
+            title={`${c.title}\n${sourceLabel(c.source)} · ${c.date}${c.sentiment ? ` · ${c.sentiment}` : ''}\nClick to open this post`}
+            className="rounded bg-sky-500/15 px-1 text-[10px] font-semibold text-sky-300 transition hover:bg-sky-500/30">
+            {id}
+          </Link>
+        );
+      })}
+    </span>
+  );
+}
+
+export default async function PovPage() {
+  const contentLocale = await getContentLocale();
+  const t = await getT();
+  const project = await getCurrentProject();
+  if (!project) return <EmptyState message="No project configured." />;
+  const { facts, pov, reason } = await getPointOfView(project.id, 90, contentLocale);
+  const scope = await getRadarScope();
+  const aiOn = !scope && await claudeAvailable();
+  const byId = new Map(facts.citations.map((c) => [c.id, c]));
+
+  return (
+    <>
+      <PageHeader
+        title={t('page.pov.title', 'Point of View')}
+        info="A defensible argument about where the market is moving, built on 90 days of your data. Every figure is computed from your mentions by the database (never invented by the AI), and every claim cites real posts you can open. Counter-signals are included on purpose — they are what makes the thesis credible."
+        subtitle="The thesis you can take into a meeting: what is shifting over the last 90 days, the numbers that prove it, the posts that evidence it — plus what argues against it. Each block is slide-ready. Click any citation number to read the source post."
+      />
+
+      {/* Numeri verificati: presenti SEMPRE, anche senza AI. */}
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <div className="panel px-4 py-3" title="Mentions in the current and preceding periods">
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Volume · {scope ? 'selected dates' : 'last 30d'}</p>
+          <p className="mt-1 text-2xl font-bold">{fmtNum(facts.totalNow)}</p>
+          <p className="text-xs text-slate-500">{facts.collectingSince ? `No comparison: collecting since ${facts.collectingSince}` : `${pct(facts.volumeChangePct)} vs ${scope ? 'preceding period' : 'previous 30d'}`}</p>
+        </div>
+        <div className="panel px-4 py-3" title="Average sentiment in the current and preceding periods (−1 to +1)">
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Sentiment · {scope ? 'selected dates' : 'last 30d'}</p>
+          <p className="mt-1 text-2xl font-bold">{sent(facts.sentNow)}</p>
+          <p className="text-xs text-slate-500">{facts.collectingSince ? '−1 to +1' : `was ${sent(facts.sentPrev)}`}</p>
+        </div>
+        <div className="panel px-4 py-3" title="Total mentions analysed in the 90-day window of this point of view">
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">Evidence base</p>
+          <p className="mt-1 text-2xl font-bold">{fmtNum(facts.total)}</p>
+          <p className="text-xs text-slate-500">mentions · {facts.days} days</p>
+        </div>
+      </div>
+
+      {!pov ? (
+        <div className="panel flex flex-col items-center gap-3 px-6 py-12">
+          <p className="max-w-lg text-center text-sm text-slate-400">
+            {scope ? 'The saved analysis uses the project’s regular report window. The figures below reflect the selected filters.' : reason === 'thin_data'
+              ? 'Not enough data yet: a point of view needs at least ~15 mentions in the window. The verified figures above are already live.'
+              : reason === 'no_ai'
+                ? 'The argument needs an AI key (or the spend cap was reached). The verified figures above stay available.'
+                : 'Build the argument from the last 90 days: what is shifting, the numbers that prove it and the posts that evidence it (about 3 cents). From then on it refreshes itself weekly — opening this page never costs anything.'}
+          </p>
+          {aiOn && reason !== 'thin_data' && (
+            <>
+              <GenerateRefresh endpoint="/api/pov" label="Build the point of view" busyLabel="Analysing 90 days…" />
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {/* Tesi */}
+          <section className="panel border-sky-500/30 px-6 py-5">
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-widest text-sky-400">The thesis</p>
+            <h2 className="text-lg font-semibold leading-snug text-slate-100">{pov.headline}</h2>
+          </section>
+
+          {/* Apertura discorsiva: introduce il punto di vista prima dei blocchi */}
+          {pov.intro?.length > 0 && (
+            <section className="panel px-6 py-5">
+              <div className="flex flex-col gap-3">
+                {pov.intro.map((p, i) => (
+                  <p key={i} className="text-sm leading-relaxed text-slate-300">
+                    {p.text}
+                    <Cites ids={p.citations} byId={byId} />
+                  </p>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Blocchi pronti per slide: titolo + testo + numeri */}
+          <section>
+            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-300">
+              <TrendingUp className="size-4 text-emerald-400" /> The story in {pov.blocks.length} blocks
+              <span className="text-[11px] font-normal text-slate-600">— each one is a slide: title, narrative, numbers</span>
+            </h2>
+            <div className="flex flex-col gap-3">
+              {pov.blocks.map((b, i) => (
+                <article key={i} className="panel px-5 py-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold tabular-nums text-slate-600">{String(i + 1).padStart(2, '0')}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${KIND_STYLE[b.kind]}`}
+                      title={`This block is framed as a ${b.kind}`}>
+                      {b.kind}
+                    </span>
+                    <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] font-medium ${CONF_STYLE[b.confidence]}`}
+                      title="How much the data supports this block: high = solid volume and a consistent trend; low = thin sample">
+                      {b.confidence} confidence
+                    </span>
+                  </div>
+
+                  <h3 className="mt-1.5 text-base font-semibold leading-snug text-slate-100">
+                    {b.title}<Cites ids={b.citations} byId={byId} />
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-300">{b.body}</p>
+
+                  {b.stats.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
+                      {b.stats.map((st, k) => (
+                        <div key={k} className="min-w-[120px] flex-1 rounded-lg bg-white/[0.03] px-3 py-2"
+                          title={`${st.value} — ${st.label}. Figure taken from the verified data below.`}>
+                          <p className="text-xl font-bold tabular-nums text-sky-300">{st.value}</p>
+                          <p className="text-[11px] leading-tight text-slate-500">{st.label}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
+
+          {/* Contro-segnali */}
+          {pov.counterSignals.length > 0 && (
+            <section className="panel border-amber-500/30 px-5 py-4">
+              <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-300">
+                <AlertTriangle className="size-4" /> Counter-signals
+              </h2>
+              <p className="mb-2 text-[11px] text-slate-500">What argues against the thesis — read these before you commit to it.</p>
+              <ul className="flex flex-col gap-2">
+                {pov.counterSignals.map((c, i) => (
+                  <li key={i} className="text-sm leading-relaxed text-slate-300">
+                    <span className="mr-1.5 text-amber-400">▸</span>{c.point}<Cites ids={c.citations} byId={byId} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            {pov.implications.length > 0 && (
+              <section className="panel px-5 py-4">
+                <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-300">
+                  <ArrowRight className="size-4 text-sky-400" /> So what
+                </h2>
+                <ul className="flex flex-col gap-2">
+                  {pov.implications.map((t, i) => (
+                    <li key={i} className="text-sm leading-relaxed text-slate-300">
+                      <span className="mr-1.5 text-sky-400">→</span>{t}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {pov.watch.length > 0 && (
+              <section className="panel px-5 py-4">
+                <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-300">
+                  <Eye className="size-4 text-violet-400" /> What to watch
+                </h2>
+                <ul className="flex flex-col gap-2">
+                  {pov.watch.map((t, i) => (
+                    <li key={i} className="text-sm leading-relaxed text-slate-300">
+                      <span className="mr-1.5 text-violet-400">◦</span>{t}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <GenerateRefresh endpoint="/api/pov" label="Rebuild the argument" busyLabel="Re-analysing…" />
+            <span className="text-xs text-slate-600">
+              Generated {new Date(pov.generatedAt).toLocaleString('en-US')} · refreshes automatically once a week
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Evidenza: i numeri che l'AI ha potuto usare, verificabili uno per uno */}
+      <section className="panel mt-6 px-5 py-4">
+        <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-300">
+          <Quote className="size-4 text-slate-500" /> The evidence behind it
+        </h2>
+        <p className="mb-3 text-[11px] text-slate-500">
+          {facts.collectingSince ? `Agilitas Brand Intelligence has collected for this brand since ${facts.collectingSince}, so it shows no growth yet. ` : ''}Topic by topic across {scope ? 'the selected dates and the preceding period' : 'the last 30 days and the 30 before'}. These are the figures the argument had to use — computed by the database, not by the AI.
+        </p>
+        <ul className="flex flex-col gap-1.5 text-xs">
+          {facts.topics.slice(0, 10).map((t) => (
+            <li key={t.topic} className="flex items-center gap-2"
+              title={`“${t.topic}”: ${t.nNow} mentions in the current period${facts.collectingSince ? '' : ` vs ${t.nPrev} in the preceding period${t.changePct !== null ? ` (${pct(t.changePct)})` : ''}`}. Sentiment ${sent(t.sNow)}${facts.collectingSince ? '' : ` vs ${sent(t.sPrev)}`}.`}>
+              <Link href={topicPostsHref(t.topic, { scope, days: scope ? undefined : 30 })}
+                className="w-40 shrink-0 truncate text-slate-300 hover:text-sky-300">{t.topic}</Link>
+              <span className={`w-16 shrink-0 text-right tabular-nums ${STATUS_STYLE[t.status]}`}>
+                {facts.collectingSince ? '' : t.changePct === null ? 'new' : pct(t.changePct)}
+              </span>
+              <span className="w-20 shrink-0 text-right tabular-nums text-slate-500">{facts.collectingSince ? t.nNow : `${t.nPrev} → ${t.nNow}`}</span>
+              <span className="flex-1 text-right tabular-nums text-slate-600">{facts.collectingSince ? sent(t.sNow) : `${sent(t.sPrev)} → ${sent(t.sNow)}`}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
