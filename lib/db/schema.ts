@@ -336,7 +336,7 @@ export const mentions = pgTable('mentions', {
   entities: jsonb('entities').$type<string[]>(),
   quality: jsonb('quality').$type<Quality>(),
   /**
-   * Le colonne del file che non corrispondono a nessun campo di Radar ma che
+   * Le colonne del file che non corrispondono a nessun campo di Agilitas Brand Intelligence ma che
    * NON vanno perse: pillar editoriale, rubrica, campagna, area semantica.
    * Etichetta scelta dall'utente → valore della riga.
    */
@@ -618,7 +618,7 @@ export const importFiles = pgTable('import_files', {
    *  anche a distanza di tempo, e per distinguere le scelte del modello da
    *  quelle fatte a mano dall'utente. */
   proposal: jsonb('proposal').$type<unknown[]>(),
-  /** Mappatura in vigore: campo di Radar -> nome colonna. Modificabile sempre. */
+  /** Mappatura in vigore: campo di Agilitas Brand Intelligence -> nome colonna. Modificabile sempre. */
   mapping: jsonb('mapping').$type<Record<string, string>>().notNull().default({}),
   /** uploaded = letto e profilato · mapped = mappatura confermata · imported = mention derivate */
   status: text('status').$type<'uploaded' | 'mapped' | 'imported'>().notNull().default('uploaded'),

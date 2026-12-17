@@ -253,7 +253,7 @@ export async function projectPlan(projectId: number): Promise<{ plan: QueryPlan;
 }
 
 /**
- * Salva il piano e allinea tutto quello che il resto di Radar legge.
+ * Salva il piano e allinea tutto quello che il resto di Agilitas Brand Intelligence legge.
  *
  * Nessuna cancellazione: le entità del Benchmark si aggiornano o si
  * aggiungono, quelle che il piano non conosce restano dove sono.

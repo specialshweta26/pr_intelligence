@@ -32,7 +32,7 @@ export async function recordMetrics(projectId: number, source: string, observati
 
 /**
  * Save the counters of recent public posts. A post is written only when a counter changed since its
- * last reading, because Radar cannot tell an unchanged count from a post that was not fetched again.
+ * last reading, because Agilitas Brand Intelligence cannot tell an unchanged count from a post that was not fetched again.
  */
 export async function recordMentionMetrics(projectId: number, at = new Date()) {
   const db = await getDb();
@@ -50,7 +50,7 @@ export async function recordMentionMetrics(projectId: number, at = new Date()) {
       and latest.value is distinct from (m.engagement->>k.metric)::float8
     on conflict (project_id, entity, entity_key, metric, day)
       do update set value = excluded.value, recorded_at = excluded.recorded_at`);
-  // Public posts leave Radar after 90 days, so their readings go with them.
+  // Public posts leave Agilitas Brand Intelligence after 90 days, so their readings go with them.
   await db.execute(sql`delete from metric_history h where h.project_id = ${projectId} and h.entity = 'mention'
     and not exists (select 1 from mentions m where m.id::text = h.entity_key and m.project_id = h.project_id)`);
 }

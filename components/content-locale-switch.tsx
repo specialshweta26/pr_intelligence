@@ -7,7 +7,7 @@ import { LOCALES, type Locale } from '@/lib/i18n-dict';
 
 /**
  * Lingua in cui l'AI SCRIVE. Volutamente separata dalla lingua dell'interfaccia:
- * si può leggere Radar in italiano e far generare brief e Point of View in
+ * si può leggere Agilitas Brand Intelligence in italiano e far generare brief e Point of View in
  * inglese (o viceversa), perché la lingua del deliverable dipende da chi lo legge,
  * non da chi usa lo strumento.
  * Vale per i testi generati DA ORA: quelli già salvati restano come sono —

@@ -75,7 +75,7 @@ function Cloud({ nodes, height = 460 }: { nodes: Node[]; height?: number }) {
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img">
-      {/* anelli radar decorativi */}
+      {/* anelli decorativi */}
       {[0.22, 0.4, 0.58].map((f) => (
         <ellipse key={f} cx={width / 2} cy={height / 2} rx={width * f} ry={height * f}
           fill="none" stroke="#1e2a4a" strokeDasharray="3 6" strokeWidth="1" />

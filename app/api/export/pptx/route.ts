@@ -229,7 +229,7 @@ export async function GET(req: Request) {
     }
   }
 
-  // ── Crisis radar & peak anatomy
+  // ── Crisis overview & peak anatomy
   if (has('crisis') && data.crisis.peak) {
     const rc = data.crisis.risk >= 75 ? 'F87171' : data.crisis.risk >= 50 ? 'FB923C' : data.crisis.risk >= 25 ? 'FBBF24' : '34D399';
     const cr = newSlide();
@@ -388,7 +388,7 @@ export async function GET(req: Request) {
     ], { x: 0.5, y: 1.3, w: 12.3, colW: [6.3, 2, 2, 2], border: { type: 'solid', color: '1E2A4A', pt: 1 } });
   }
 
-  // ── 4a. Emotion radar
+  // ── 4a. Emotion chart
   if (has('emotions') && data.emotions.length) {
     const se = newSlide();
     se.addText('Emotion profile — emotional fingerprint (30 days)', titleOpts);

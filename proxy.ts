@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { mergeRadarParams, radarPage, radarParams, radarScopeCookie, radarScopeHeader, readRadarScope, usesDefaultPeriod } from '@/lib/radar-scope';
+import { mergeAgilitasParams, agilitasPage, agilitasParams, agilitasScopeCookie, agilitasScopeHeader, readAgilitasScope, usesDefaultPeriod } from '@/lib/agilitas-scope';
 import { SESSION_COOKIE, verifySession } from '@/lib/session';
 
 // Protezione dell'intera app: richiede una sessione utente valida.
@@ -8,7 +8,7 @@ import { SESSION_COOKIE, verifySession } from '@/lib/session';
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const requestHeaders = new Headers(req.headers);
-  requestHeaders.delete(radarScopeHeader);
+  requestHeaders.delete(agilitasScopeHeader);
   const next = () => NextResponse.next({ request: { headers: requestHeaders } });
   // Public read-only demo: no auth gate at all.
   if (process.env.DEMO_MODE === '1') return next();
@@ -28,13 +28,13 @@ export function proxy(req: NextRequest) {
       && req.method === 'POST' && req.nextUrl.searchParams.has('rs');
     // A server action renders its page again, so that render needs the period the page was showing.
     const scopedAction = ['/media/outlets', '/timeline', '/intelligence/evidence'].includes(pathname) && req.method === 'POST';
-    if (scopedAction || scopedGraph || scopedReport || scopedInstagram || (radarPage(pathname) && (req.method === 'GET' || req.method === 'HEAD'))) {
-      const saved = req.cookies.get(radarScopeCookie)?.value;
+    if (scopedAction || scopedGraph || scopedReport || scopedInstagram || (agilitasPage(pathname) && (req.method === 'GET' || req.method === 'HEAD'))) {
+      const saved = req.cookies.get(agilitasScopeCookie)?.value;
       const incoming = req.nextUrl.searchParams;
-      const effective = saved ? mergeRadarParams(incoming, new URLSearchParams(saved)) : incoming;
-      const scope = readRadarScope(effective)
-        ?? (usesDefaultPeriod(pathname, incoming) ? readRadarScope(new URLSearchParams({ rs: '1' })) : null);
-      if (scope) requestHeaders.set(radarScopeHeader, radarParams(scope).toString());
+      const effective = saved ? mergeAgilitasParams(incoming, new URLSearchParams(saved)) : incoming;
+      const scope = readAgilitasScope(effective)
+        ?? (usesDefaultPeriod(pathname, incoming) ? readAgilitasScope(new URLSearchParams({ rs: '1' })) : null);
+      if (scope) requestHeaders.set(agilitasScopeHeader, agilitasParams(scope).toString());
     }
     return next();
   }

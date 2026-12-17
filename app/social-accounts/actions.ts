@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
 import { getProjects } from '@/lib/data';
-import { radarParams, readRadarScope } from '@/lib/radar-scope';
+import { agilitasParams, readAgilitasScope } from '@/lib/agilitas-scope';
 import { registerOwnedInstagramAccount, OwnedInstagramError, validInstagramId } from '@/lib/owned-instagram';
 import { saveSocialAccount, syncInstagramAccount, syncSocialAccount } from '@/lib/social-accounts';
 import { accountIdentifier, socialPlatforms, SocialAccountError, type SocialPlatform } from '@/lib/social-account-platforms';
@@ -15,7 +15,7 @@ async function context(form: FormData) {
   if (!project || !user || (!isAdmin(user) && project.ownerId !== user.id) || process.env.DEMO_MODE === '1') return;
   const params = new URLSearchParams(String(form.get('scope') ?? ''));
   params.set('rs', '1');
-  const query = radarParams({ ...readRadarScope(params)!, brand: project.id });
+  const query = agilitasParams({ ...readAgilitasScope(params)!, brand: project.id });
   function finish(status: string, handle?: string) {
     query.set('status', status);
     if (handle) {

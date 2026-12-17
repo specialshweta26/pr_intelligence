@@ -546,7 +546,7 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
   }
 
   await setMeta('source_status', status);
-  // Opening Radar refreshes every source when this is old, which a hashtag check must not prevent.
+  // Opening Agilitas Brand Intelligence refreshes every source when this is old, which a hashtag check must not prevent.
   if (!hashtagsOnly) await setMeta('last_ingest_at', new Date().toISOString());
   // Le mention raccolte prima che il paese esistesse hanno ancora il loro
   // indirizzo: ogni giro ne recupera un blocco, finché non ne restano.

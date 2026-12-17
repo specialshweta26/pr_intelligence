@@ -6,7 +6,7 @@ import { coverageReviews, mentions, type projects } from '@/lib/db/schema';
 import { compiledQueryCondition, projectCoverage } from '@/lib/one8-coverage';
 import { getOwnedInstagramAccounts, getOwnedInstagramSnapshot } from '@/lib/owned-instagram';
 import { isPressRelease, nonEditorialSources, publicationName } from '@/lib/pr-intelligence';
-import type { RadarScope } from '@/lib/radar-scope';
+import type { AgilitasScope } from '@/lib/agilitas-scope';
 
 export const articleMarkets = { india: 'India-specific', global: 'Global / other markets', unclear: 'Market unclear' } as const;
 export type ArticleMarket = keyof typeof articleMarkets;
@@ -52,7 +52,7 @@ function hokaEventName(title: string, excerpt: string) {
 type Project = typeof projects.$inferSelect;
 type ArticleEvidence = EventCoverageItem & { market: ArticleMarket; signal: string | null; coverage: 'brand' | 'joint' | 'partner' };
 
-async function marketArticles(project: Project, scope: RadarScope, hokaProject: boolean) {
+async function marketArticles(project: Project, scope: AgilitasScope, hokaProject: boolean) {
   const db = await getDb();
   // This page sorts stories by market itself, so it reads every country.
   const coverage = projectCoverage(project, 'all');
@@ -81,7 +81,7 @@ async function marketArticles(project: Project, scope: RadarScope, hokaProject: 
   });
 }
 
-async function marketInstagram(project: Project, scope: RadarScope, hokaProject: boolean) {
+async function marketInstagram(project: Project, scope: AgilitasScope, hokaProject: boolean) {
   if (scope.source && scope.source !== 'instagram') return [];
   const db = await getDb();
   const [listening, accounts] = await Promise.all([
@@ -130,7 +130,7 @@ async function marketInstagram(project: Project, scope: RadarScope, hokaProject:
     ? [] : [copies.find(({ owned }) => owned) ?? copies[0]]);
 }
 
-export async function marketCoverage(project: Project, scope: RadarScope) {
+export async function marketCoverage(project: Project, scope: AgilitasScope) {
   const hokaProject = /^hoka\b/i.test(project.name);
   const [articles, instagram] = await Promise.all([marketArticles(project, scope, hokaProject), marketInstagram(project, scope, hokaProject)]);
   const india = articles.filter(({ market }) => market === 'india');

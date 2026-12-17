@@ -1,7 +1,7 @@
 import Link from 'next/link';
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarParams } from '@/lib/radar-scope';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasParams } from '@/lib/agilitas-scope';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
 import { getCurrentProject } from '@/lib/data';
 import { PageHeader, EmptyState } from '@/components/ui';
@@ -16,7 +16,7 @@ export default async function ReportPage() {
   const project = await getCurrentProject();
   if (!project) return <EmptyState message="Select a project first." />;
 
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   return (
     <>
       <PageHeader
@@ -25,8 +25,8 @@ export default async function ReportPage() {
         info="A report here is an OUTLINE, not a frozen document: only the choice of charts, their order and your comments are stored. The figures are recomputed from the archive every time you export, so re-exporting the same report next month tells next month’s story. AI comments are written from figures already computed by SQL — the model interprets, it never produces a number. Every comment stays editable, and editing one marks it as yours. Every exported file carries the AI Act disclosure."
       />
       <ReportTabs />
-      <Link href={radarEvidenceHref(project.id, scope)} className="mb-4 inline-block text-sm text-sky-300 hover:underline">Open report evidence</Link>
-      <ReportBuilder scopeQuery={scope ? radarParams(scope).toString() : ''} />
+      <Link href={agilitasEvidenceHref(project.id, scope)} className="mb-4 inline-block text-sm text-sky-300 hover:underline">Open report evidence</Link>
+      <ReportBuilder scopeQuery={scope ? agilitasParams(scope).toString() : ''} />
     </>
   );
 }

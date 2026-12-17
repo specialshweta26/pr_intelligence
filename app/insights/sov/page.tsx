@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getCurrentProject } from '@/lib/data';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { Count } from '@/components/insight-kit';
 import { sovOverTime } from '@/lib/insights';
 import { PageHeader, EmptyState } from '@/components/ui';
@@ -14,8 +14,8 @@ export default async function SovInsightPage() {
   const t = await getT();
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
-  const [{ entities, keywords, days }, scope] = await Promise.all([sovOverTime(project.id, 30), getRadarScope()]);
-  const sources = (name: string) => radarEvidenceHref(project.id, scope, { coverage: 'all', kw: keywords[name]?.join('|'), giorni: scope ? undefined : 30 }, '/listening');
+  const [{ entities, keywords, days }, scope] = await Promise.all([sovOverTime(project.id, 30), getAgilitasScope()]);
+  const sources = (name: string) => agilitasEvidenceHref(project.id, scope, { coverage: 'all', kw: keywords[name]?.join('|'), giorni: scope ? undefined : 30 }, '/listening');
   const hasData = entities.length > 0 && days.some((d) => entities.some((e) => Number(d[e]) > 0));
 
   const COLORS = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#f87171', '#f472b6', '#22d3ee', '#c084fc'];

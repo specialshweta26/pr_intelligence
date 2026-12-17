@@ -10,7 +10,7 @@ const checkEvery = 15 * 60_000;
 const retryAfter = 2 * 3_600_000;
 const startHour = 7;
 const hashtagsEvery = 3 * 3_600_000;
-const running = globalThis as typeof globalThis & { radarDailyTimer?: NodeJS.Timeout; radarDailyBusy?: boolean };
+const running = globalThis as typeof globalThis & { agilitasDailyTimer?: NodeJS.Timeout; agilitasDailyBusy?: boolean };
 const tryKey = (projectId: number) => `daily_refresh_try_p${projectId}`;
 
 /** A job is due once a day from 07:00 IST. A failed or interrupted try waits two hours, so it cannot use up the AI and news allowance. */
@@ -84,8 +84,8 @@ export async function createDueReports(run: () => Promise<{ generated: number; f
 }
 
 async function check() {
-  if (running.radarDailyBusy) return;
-  running.radarDailyBusy = true;
+  if (running.agilitasDailyBusy) return;
+  running.agilitasDailyBusy = true;
   try {
     await refreshDueBrands();
     await checkHashtags();
@@ -93,14 +93,14 @@ async function check() {
   } catch (error) {
     console.error('[daily] could not finish the daily jobs:', error instanceof Error ? error.message : 'unknown error');
   } finally {
-    running.radarDailyBusy = false;
+    running.agilitasDailyBusy = false;
   }
 }
 
 /** Listening and PR otherwise change only when someone selects Refresh now. Checking often catches up after the computer was asleep. */
 export function scheduleDailyRefresh() {
-  if (running.radarDailyTimer) return;
-  running.radarDailyTimer = setInterval(check, checkEvery);
-  running.radarDailyTimer.unref();
+  if (running.agilitasDailyTimer) return;
+  running.agilitasDailyTimer = setInterval(check, checkEvery);
+  running.agilitasDailyTimer.unref();
   setTimeout(check, 2 * 60_000).unref();
 }

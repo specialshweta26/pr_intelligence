@@ -22,7 +22,7 @@ import ExcelJS from 'exceljs';
 // Gira su un PGlite usa-e-getta: nessun database di sviluppo viene sfiorato.
 // ---------------------------------------------------------------------------
 
-const dir = mkdtempSync(join(tmpdir(), 'radar-agent-'));
+const dir = mkdtempSync(join(tmpdir(), 'agilitas-agent-'));
 process.env.PGLITE_DIR = dir;
 delete process.env.DATABASE_URL;
 delete process.env.DEMO_MODE;

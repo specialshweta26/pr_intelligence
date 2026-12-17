@@ -27,7 +27,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
   const to = (brand: number | undefined, path: string, filters: Record<string, string | undefined> = {}) => intelligenceHref(path, { ...scope, brand }, filters);
   const evidence = (brand: number, filters: Record<string, string | undefined> = {}) => to(brand, '/intelligence/evidence', filters);
   const handleHref = (brand: number, key: string) => `${to(brand, '/social-accounts', { handle: key })}#account-detail`;
-  const title = process.env.RADAR_ORGANIZATION_NAME?.trim() || 'All brands';
+  const title = process.env.AGILITAS_ORGANIZATION_NAME?.trim() || 'All brands';
   if (!brands.length) return <><PageHeader title={title} /><EmptyState message="No brands yet. Create a listening project for each brand." /></>;
 
   const allHighlights = brands.map((brand) => highlights(brand, {

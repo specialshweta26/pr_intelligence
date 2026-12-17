@@ -1,5 +1,5 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { topicPostsHref } from '@/lib/radar-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { topicPostsHref } from '@/lib/agilitas-evidence';
 import Link from 'next/link';
 import { AlertTriangle, ArrowRight, Eye, Quote, TrendingUp } from 'lucide-react';
 import { getCurrentProject } from '@/lib/data';
@@ -58,7 +58,7 @@ export default async function PovPage() {
   const project = await getCurrentProject();
   if (!project) return <EmptyState message="No project configured." />;
   const { facts, pov, reason } = await getPointOfView(project.id, 90, contentLocale);
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   const aiOn = !scope && await claudeAvailable();
   const byId = new Map(facts.citations.map((c) => [c.id, c]));
 

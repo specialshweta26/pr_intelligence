@@ -1,16 +1,16 @@
 import {
   WebStandardStreamableHTTPServerTransport,
 } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { createRadarMcpServer, mcpToken, readToken, tokenMatches } from '@/lib/mcp';
+import { createAgilitasMcpServer, mcpToken, readToken, tokenMatches } from '@/lib/mcp';
 import { hydrateConnectorCredentials } from '@/lib/connector-credentials';
 
-// Endpoint MCP di Radar: streamable HTTP, senza sessione.
+// Endpoint MCP di Agilitas Brand Intelligence: streamable HTTP, senza sessione.
 //
 // È l'unico transport che Microsoft Copilot Studio parla (SSE è deprecato da
 // agosto 2025, stdio non è supportato), ed è anche quello che Claude accetta
 // per i server remoti: un endpoint solo, due mondi.
 //
-// L'accesso è a token (RADAR_MCP_TOKEN), non a sessione: nessun cookie, quindi
+// L'accesso è a token (AGILITAS_MCP_TOKEN), non a sessione: nessun cookie, quindi
 // proxy.ts lo lascia passare e la verifica avviene qui.
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -25,7 +25,7 @@ export async function POST(req: Request): Promise<Response> {
     // Senza token l'MCP è SPENTO, non aperto: un endpoint che espone l'intero
     // archivio non deve poter restare pubblico per dimenticanza.
     return Response.json(
-      { error: 'mcp_disabled', hint: 'Set RADAR_MCP_TOKEN to enable the MCP endpoint.' },
+      { error: 'mcp_disabled', hint: 'Set AGILITAS_MCP_TOKEN to enable the MCP endpoint.' },
       { status: 503 },
     );
   }
@@ -33,7 +33,7 @@ export async function POST(req: Request): Promise<Response> {
     return Response.json({ error: 'unauthorized' }, { status: 401 });
   }
 
-  const server = createRadarMcpServer();
+  const server = createAgilitasMcpServer();
   // JSON invece di SSE: una risposta completa per richiesta sta dentro il
   // modello serverless (niente stream da tenere aperto oltre la funzione) ed è
   // pienamente valida per il protocollo streamable.

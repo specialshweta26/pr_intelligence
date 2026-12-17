@@ -9,7 +9,7 @@ import { SOURCE_META } from '@/lib/connectors';
 import { prettySource } from '@/lib/source-label';
 import { APP_NAME } from '@/lib/brand';
 import {
-  CountUp, SolarSystem, EmotionRadar, HealthRing, GeoBars, AuthorPyramidChart, HeatGrid,
+  CountUp, SolarSystem, EmotionChart, HealthRing, GeoBars, AuthorPyramidChart, HeatGrid,
 } from './tv-visuals';
 
 /** Durata standard di una slide. Tenuta corta di proposito: una War Room deve
@@ -79,9 +79,9 @@ function SentimentGauge({ score }: { score: number | null }) {
 }
 
 // ---------------------------------------------------------------------------
-// Schermo radar: anelli, spazzata rotante e blip pulsanti per i trend
+// Schermo dei trend: anelli, spazzata rotante e blip pulsanti per i trend
 // ---------------------------------------------------------------------------
-function RadarScreen({ trends }: { trends: Props['trends'] }) {
+function TrendScreen({ trends }: { trends: Props['trends'] }) {
   const C = 250;
   const golden = Math.PI * (3 - Math.sqrt(5));
   const maxScore = Math.max(1, ...trends.map((t) => t.score));
@@ -103,12 +103,12 @@ function RadarScreen({ trends }: { trends: Props['trends'] }) {
           <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.35" />
           <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
         </linearGradient>
-        <radialGradient id="radarBg">
+        <radialGradient id="trendBg">
           <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.10" />
           <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <circle cx={C} cy={C} r="240" fill="url(#radarBg)" />
+      <circle cx={C} cy={C} r="240" fill="url(#trendBg)" />
       {[70, 130, 190, 240].map((r) => (
         <circle key={r} cx={C} cy={C} r={r} fill="none" stroke="#1e3a5f" strokeWidth="1.5" />
       ))}
@@ -183,7 +183,7 @@ export function TvShow(props: Props) {
         style={{
           background: 'conic-gradient(from 0deg, transparent 0deg, #38bdf8 25deg, transparent 60deg)',
           borderRadius: '50%',
-          animation: 'radarsweep 14s linear infinite',
+          animation: 'trendsweep 14s linear infinite',
         }} />
 
       {/* Header */}
@@ -308,13 +308,13 @@ function buildSlides(p: Props): Slide[] {
     );
   }
 
-  // ── 3. Schermo radar coi trend
+  // ── 3. Schermo dei trend coi trend
   if (p.trends.length > 0) {
     add(
       <div className="flex min-h-0 flex-1 flex-col">
         <SlideTitle icon={<Flame className="size-7 text-orange-400" />}>Emerging trends</SlideTitle>
         <div className="grid min-h-0 flex-1 items-center gap-8 lg:grid-cols-5">
-          <div className="hidden min-h-0 lg:col-span-3 lg:block"><RadarScreen trends={p.trends} /></div>
+          <div className="hidden min-h-0 lg:col-span-3 lg:block"><TrendScreen trends={p.trends} /></div>
           <div className="tv-3d flex flex-col gap-4 lg:col-span-2">
             {p.trends.slice(0, 4).map((t) => (
               <div key={t.topic} className={`${card} px-5 py-4`}>
@@ -366,7 +366,7 @@ function buildSlides(p: Props): Slide[] {
           Emotional map
         </SlideTitle>
         <div className="grid min-h-0 flex-1 items-center gap-8 lg:grid-cols-5">
-          <div className="min-h-0 lg:col-span-3"><EmotionRadar data={p.emotions} /></div>
+          <div className="min-h-0 lg:col-span-3"><EmotionChart data={p.emotions} /></div>
           <div className="tv-3d flex flex-col gap-4 lg:col-span-2">
             <div className={`${card} px-6 py-5`}>
               <p className="text-xs font-semibold uppercase tracking-[0.25em] text-slate-500">Dominant emotion</p>

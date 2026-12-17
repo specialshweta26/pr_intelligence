@@ -2,15 +2,15 @@ import { cookies } from 'next/headers';
 import { getCurrentUser, isAdmin, type User } from '@/lib/auth';
 import { getProjects } from '@/lib/data';
 import { ownedInstagramConnection } from '@/lib/owned-instagram';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { defaultMarket, isHomeHandle } from '@/lib/markets';
 import { intelligenceScope, type IntelligenceParams, type IntelligenceScope } from '@/lib/intelligence-scope';
 
 type Project = Awaited<ReturnType<typeof getProjects>>[number];
 
-/** The page parameters with the shared Radar filters applied on top. */
+/** The page parameters with the shared Agilitas Brand Intelligence filters applied on top. */
 export async function requestScope(params: IntelligenceParams) {
-  const globalScope = await getRadarScope();
+  const globalScope = await getAgilitasScope();
   return intelligenceScope(globalScope ? {
     ...params, brand: globalScope.brand?.toString(), period: globalScope.period,
     start: globalScope.start, end: globalScope.end, source: globalScope.source, market: globalScope.market,

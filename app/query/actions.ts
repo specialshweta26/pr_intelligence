@@ -9,7 +9,7 @@ import { buildPlan, probePlan, retagMentions, savePlan, type BuildResult, type P
 import { planFromRules, validatePlan, type QueryPlan } from '@/lib/query-plan';
 
 // Le azioni della pagina Query. Tutte controllano che l'utente possa
-// modificare il progetto: il piano decide che cosa Radar raccoglie.
+// modificare il progetto: il piano decide che cosa Agilitas Brand Intelligence raccoglie.
 
 async function editable(projectId: number) {
   const user = await getCurrentUser();
@@ -45,7 +45,7 @@ export async function probePlanAction(projectId: number, plan: QueryPlan): Promi
 }
 
 /**
- * Save the plan and update the archived counts before refreshing Radar.
+ * Save the plan and update the archived counts before refreshing Agilitas Brand Intelligence.
  */
 export async function savePlanAction(projectId: number, plan: QueryPlan): Promise<{ ok: true; warnings: string[]; plan: QueryPlan } | { error: string }> {
   const p = await editable(projectId);

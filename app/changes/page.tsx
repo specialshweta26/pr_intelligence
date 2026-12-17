@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
 import { Count } from '@/components/insight-kit';
 import { getIntelligenceOverview, hasBaseline } from '@/lib/intelligence-query';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { PageHeader, EmptyState } from '@/components/ui';
 import { getT } from '@/lib/i18n';
 import { getCurrentProject } from '@/lib/data';
@@ -20,7 +20,7 @@ export default async function ChangesPage() {
   const t = await getT();
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   if (scope) {
     const user = await getCurrentUser();
     const context = user ? await brandContext(project, scope, user) : { project, scope };
@@ -29,10 +29,10 @@ export default async function ChangesPage() {
     return <>
       <PageHeader title="What changed" subtitle="Compare the selected dates with the preceding period of equal length." />
       <div className="panel mb-4 p-4 text-sm text-slate-300">
-        <p><strong><Count value={counts?.value ?? 0} href={radarEvidenceHref(project.id, scope)} label="items in the selected period" /></strong> matching items in the selected period</p>
-        <p className="mt-1"><strong><Count value={counts?.previous ?? 0} href={radarEvidenceHref(project.id, scope, { period: 'custom', start: scope.previousStart, end: scope.previousEnd })} label="items in the preceding period" /></strong> in the preceding period</p>
+        <p><strong><Count value={counts?.value ?? 0} href={agilitasEvidenceHref(project.id, scope)} label="items in the selected period" /></strong> matching items in the selected period</p>
+        <p className="mt-1"><strong><Count value={counts?.previous ?? 0} href={agilitasEvidenceHref(project.id, scope, { period: 'custom', start: scope.previousStart, end: scope.previousEnd })} label="items in the preceding period" /></strong> in the preceding period</p>
         {!baseline && <p className="mt-1 text-xs text-slate-400">Agilitas Brand Intelligence was not collecting yet when the preceding period began, so these two totals are not comparable.</p>}
-        <Link href={radarEvidenceHref(project.id, scope)} className="mt-3 inline-block text-sky-300 hover:underline">Open matching evidence</Link>
+        <Link href={agilitasEvidenceHref(project.id, scope)} className="mt-3 inline-block text-sky-300 hover:underline">Open matching evidence</Link>
       </div>
     </>;
   }

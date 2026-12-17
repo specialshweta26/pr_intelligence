@@ -1,5 +1,5 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
 import Link from 'next/link';
 import { marked } from 'marked';
 import { briefList, getCurrentProject } from '@/lib/data';
@@ -18,7 +18,7 @@ export default async function BriefPage() {
   const t = await getT();
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   const [rows, press] = await Promise.all([briefList(project.id), prIntelligence(project, 7)]);
   const { updatedAt, one8 } = projectCoverage(project);
   const current = rows.filter((row) => !updatedAt || row.createdAt >= new Date(updatedAt));
@@ -32,7 +32,7 @@ export default async function BriefPage() {
       />
       <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
         {scope?.source
-          ? <Link href={radarEvidenceHref(project.id, scope)} className="text-sm text-sky-300 hover:underline">Open evidence for the selected source</Link>
+          ? <Link href={agilitasEvidenceHref(project.id, scope)} className="text-sm text-sky-300 hover:underline">Open evidence for the selected source</Link>
           : <GenerateRefresh endpoint="/api/brief?regenerate=1" label={one8 ? 'Generate one8 brief' : 'Generate brief'} busyLabel="Writing the brief…" />}
       </div>
       <section className="panel mb-4 px-4 py-3">

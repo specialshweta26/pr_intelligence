@@ -5,7 +5,7 @@ import { refreshProjectInsights } from '@/lib/instagram-insights';
 import { refreshProjectTags } from '@/lib/instagram-tags';
 
 const every = 2 * 3_600_000;
-const running = globalThis as typeof globalThis & { radarInstagramTimer?: NodeJS.Timeout };
+const running = globalThis as typeof globalThis & { agilitasInstagramTimer?: NodeJS.Timeout };
 
 async function collect() {
   try {
@@ -33,10 +33,10 @@ async function collect() {
   }
 }
 
-/** Stories disappear after 24 hours, so a running server reads them every two hours without anyone opening Radar. */
+/** Stories disappear after 24 hours, so a running server reads them every two hours without anyone opening Agilitas Brand Intelligence. */
 export function scheduleInstagramInsights() {
-  if (running.radarInstagramTimer) return;
-  running.radarInstagramTimer = setInterval(collect, every);
-  running.radarInstagramTimer.unref();
+  if (running.agilitasInstagramTimer) return;
+  running.agilitasInstagramTimer = setInterval(collect, every);
+  running.agilitasInstagramTimer.unref();
   setTimeout(collect, 60_000).unref();
 }

@@ -242,7 +242,7 @@ export async function GET(req: Request) {
     ));
   }
 
-  // Emotion radar
+  // Emotion chart
   if (has('emotions') && data.emotions.length) {
     children.push(h1('Emotion profile — emotional fingerprint (30 days)'));
     children.push(table(
@@ -365,7 +365,7 @@ export async function GET(req: Request) {
     }
   }
 
-  // Crisis radar & peak
+  // Crisis overview & peak
   if (has('crisis') && data.crisis.peak) {
     const pk = data.crisis.peak;
     children.push(h1(`Crisis — risk ${data.crisis.risk}/100 (${data.crisis.level})`));

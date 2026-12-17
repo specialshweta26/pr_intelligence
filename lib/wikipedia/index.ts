@@ -1,4 +1,4 @@
-import { getRadarScope, radarNativeWhere } from '@/lib/radar-scope-server';
+import { getAgilitasScope, agilitasNativeWhere } from '@/lib/agilitas-scope-server';
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { wikiPages, wikiEdits } from '@/lib/db/schema';
@@ -65,9 +65,9 @@ const weekKey = (d: Date) => {
 
 export async function wikiStats(projectId: number): Promise<WikiStats> {
   const db = await getDb();
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   const now = new Date(scope?.to ?? Date.now());
-  const selected = radarNativeWhere(wikiEdits.timestamp, scope, 'wikipedia');
+  const selected = agilitasNativeWhere(wikiEdits.timestamp, scope, 'wikipedia');
 
   const pageRows = await db.select({
     id: wikiPages.id, title: wikiPages.title, lastFetchedAt: wikiPages.lastFetchedAt,

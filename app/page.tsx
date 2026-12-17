@@ -15,9 +15,9 @@ import { requestScope } from '@/lib/intelligence-context';
 import { intelligenceHref, type IntelligenceParams } from '@/lib/intelligence-scope';
 import { isOne8Project, one8CoverageSplit, one8LeadLabels } from '@/lib/one8-coverage';
 import { brandSnapshot, highlights, netSentiment } from '@/lib/portfolio';
-import { topicPostsHref } from '@/lib/radar-evidence';
-import { radarDayCount } from '@/lib/radar-scope';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { topicPostsHref } from '@/lib/agilitas-evidence';
+import { agilitasDayCount } from '@/lib/agilitas-scope';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { sourceLabel } from '@/lib/source-label';
 import { themeLabel } from '@/lib/themes';
 import { trendPoints } from '@/lib/trend';
@@ -29,16 +29,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const project = await getCurrentProject();
   if (!project) return (
     <section className="panel p-6">
-      <PageHeader title={process.env.RADAR_ORGANIZATION_NAME?.trim() || APP_NAME} subtitle="Set up a brand or topic to start collecting coverage." />
+      <PageHeader title={process.env.AGILITAS_ORGANIZATION_NAME?.trim() || APP_NAME} subtitle="Set up a brand or topic to start collecting coverage." />
       <Link href="/settings?p=new&type=listening" className="inline-flex rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950">
         Create your first listening project
       </Link>
     </section>
   );
   const one8 = isOne8Project(project);
-  const [params, global] = await Promise.all([searchParams, getRadarScope()]);
+  const [params, global] = await Promise.all([searchParams, getAgilitasScope()]);
   const scope = await requestScope(params);
-  const coverageDays = radarDayCount(scope);
+  const coverageDays = agilitasDayCount(scope);
   const [brand, trends, split, events, [latestBrief]] = await Promise.all([
     brandSnapshot(project, scope, 6),
     one8 || global ? [] : getTrends(project.id),

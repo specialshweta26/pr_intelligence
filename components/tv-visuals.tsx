@@ -222,14 +222,14 @@ export function SolarSystem({ topics, projectName }: {
 }
 
 // ---------------------------------------------------------------------------
-// Radar delle emozioni: sei assi, poligono che si apre dal centro
+// Grafico delle emozioni: sei assi, poligono che si apre dal centro
 // ---------------------------------------------------------------------------
 const EMOTION_COLOR: Record<string, string> = {
   joy: '#fbbf24', trust: '#34d399', fear: '#a78bfa',
   anger: '#f87171', sadness: '#60a5fa', surprise: '#f472b6',
 };
 
-export function EmotionRadar({ data }: { data: { emotion: string; value: number; share: number }[] }) {
+export function EmotionChart({ data }: { data: { emotion: string; value: number; share: number }[] }) {
   const on = useMounted();
   const C = 150, R = 108;
   const max = Math.max(1, ...data.map((d) => d.share));

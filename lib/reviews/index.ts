@@ -1,4 +1,4 @@
-import { getRadarScope, radarNativeWhere } from '@/lib/radar-scope-server';
+import { getAgilitasScope, agilitasNativeWhere } from '@/lib/agilitas-scope-server';
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { reviewSources, reviews } from '@/lib/db/schema';
@@ -85,9 +85,9 @@ export type ReviewStats = {
 
 export async function reviewStats(projectId: number, weeks = 12, topicId?: string): Promise<ReviewStats> {
   const db = await getDb();
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   const project = eq(reviews.projectId, projectId);
-  const selectedDates = radarNativeWhere(reviews.publishedAt, scope);
+  const selectedDates = agilitasNativeWhere(reviews.publishedAt, scope);
   const selectedSource = scope?.source && scope.source !== 'reviews' ? sql`exists (
     select 1 from ${reviewSources} where ${reviewSources.id} = ${reviews.sourceId} and ${reviewSources.type} = ${scope.source})` : undefined;
   const base = and(project, selectedDates, selectedSource)!;
@@ -124,7 +124,7 @@ export async function reviewStats(projectId: number, weeks = 12, topicId?: strin
   const [recentP] = await db.select({ avg: sql<number | null>`avg(${reviews.rating})` }).from(reviews)
     .where(and(base, scope ? undefined : gte(reviews.publishedAt, since30)));
   const [priorP] = await db.select({ avg: sql<number | null>`avg(${reviews.rating})` }).from(reviews)
-    .where(and(project, selectedSource, scope ? radarNativeWhere(reviews.publishedAt, scope, undefined, true) : and(gte(reviews.publishedAt, since60), sql`${reviews.publishedAt} < ${since30}`)));
+    .where(and(project, selectedSource, scope ? agilitasNativeWhere(reviews.publishedAt, scope, undefined, true) : and(gte(reviews.publishedAt, since60), sql`${reviews.publishedAt} < ${since30}`)));
 
   const since = new Date(Date.now() - weeks * 7 * 86400_000);
   const trendRows = (await db.execute(sql`

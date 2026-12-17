@@ -1,4 +1,4 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { and, desc, eq, gte, isNotNull, notInArray, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { mentions, narratives } from '@/lib/db/schema';
@@ -86,7 +86,7 @@ export async function detectNarratives(projectId: number): Promise<number> {
 export async function getNarratives(projectId: number): Promise<Narrative[]> {
   const db = await getDb();
   const { where: scope, revision } = await loadProjectCoverage(projectId);
-  const filters = await getRadarScope();
+  const filters = await getAgilitasScope();
   return db.select().from(narratives)
     .where(and(eq(narratives.projectId, projectId), revision || filters ? sql`
       (select count(*) from mentions where ${scope}

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Count } from '@/components/insight-kit';
-import { radarEvidenceHref, topicPostsHref } from '@/lib/radar-evidence';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { agilitasEvidenceHref, topicPostsHref } from '@/lib/agilitas-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { audienceData, getCurrentProject } from '@/lib/data';
 import { PageHeader, EmptyState, SourceBadge } from '@/components/ui';
 import { getT } from '@/lib/i18n';
@@ -19,9 +19,9 @@ export default async function AudiencePage() {
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
   const [data, aiOn, user, lolly, scope] = await Promise.all([
-    audienceData(project.id), claudeAvailable(), getCurrentUser(), getStoredKey('LOLLY_API_KEY'), getRadarScope(),
+    audienceData(project.id), claudeAvailable(), getCurrentUser(), getStoredKey('LOLLY_API_KEY'), getAgilitasScope(),
   ]);
-  const sources = (filters: Record<string, string | undefined>) => radarEvidenceHref(project.id, scope, { giorni: scope ? undefined : 14, ...filters }, '/listening');
+  const sources = (filters: Record<string, string | undefined>) => agilitasEvidenceHref(project.id, scope, { giorni: scope ? undefined : 14, ...filters }, '/listening');
   const enrichEnabled = userAiEnabled(user) && Boolean(lolly || process.env.LOLLY_API_KEY?.trim()) && process.env.DEMO_MODE !== '1';
 
   return (

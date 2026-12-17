@@ -42,7 +42,7 @@ export type ImportFileRow = {
   archetype: string | null; people: boolean;
   /**
    * La persona a cui il foglio è intestato, quando il nome è nel titolo del
-   * foglio invece che in una colonna. Va mostrata: è una deduzione di Radar
+   * foglio invece che in una colonna. Va mostrata: è una deduzione di Agilitas Brand Intelligence
    * su dati che l'utente non ha scritto, e va vista per poter essere smentita.
    */
   person: string | null;
@@ -99,7 +99,7 @@ export async function registerFile(
     for (const p of proposal) {
       if (p.field && p.confidence && p.confidence !== 'bassa') mapping[p.field] = p.column;
     }
-    // Nessuna colonna va persa: quelle che non sono un campo di Radar restano
+    // Nessuna colonna va persa: quelle che non sono un campo di Agilitas Brand Intelligence restano
     // come campi personalizzati, con l'etichetta proposta. È l'unico modo per
     // non buttare PILLAR, RUBRICA, CAMPAGNA e CAT. TRASVERSALE — che in un
     // database editoriale sono le dimensioni con cui si legge tutto il lavoro.
@@ -121,7 +121,7 @@ export async function registerFile(
     projectId, filename, sizeBytes: buffer.length, rowCount: rows.length,
     columns, profiles, proposal, mapping, usedAi: usedAi ? 1 : 0,
     // Se la proposta automatica basta già a leggere il foglio, lo stato lo dice:
-    // "da assegnare" su un foglio che Radar ha capito da solo è una bugia.
+    // "da assegnare" su un foglio che Agilitas Brand Intelligence ha capito da solo è una bugia.
     status: (kind === 'metrics'
       ? Boolean(metricMap?.date) && ((metricMap?.metrics as string[] | undefined)?.length ?? 0) > 0
       : Boolean(mapping.content)) ? 'mapped' : 'uploaded',
@@ -198,7 +198,7 @@ export async function deriveMentions(fileId: number, projectId: number): Promise
   if (file.rawPurged === 1) throw new Error('This file’s raw rows were deleted, so it can no longer be rebuilt');
 
   // La persona a cui il foglio è intestato vale come costante di ogni riga, e
-  // si ricava qui e non solo al caricamento: i file registrati prima che Radar
+  // si ricava qui e non solo al caricamento: i file registrati prima che Agilitas Brand Intelligence
   // leggesse il nome dal titolo del foglio devono poterla ottenere al primo
   // import, senza che nessuno li ricarichi.
   const constants = (file.constants ?? {}) as Record<string, string>;
@@ -548,7 +548,7 @@ export async function auditProject(projectId: number): Promise<FileAudit[]> {
 //
 // I conteggi dicono "ho creato 130 contenuti", e restano da credere sulla
 // parola. La verifica che una persona fa davvero è un'altra: apre il file,
-// guarda la riga 7 e controlla che in Radar ci sia quella riga.
+// guarda la riga 7 e controlla che in Agilitas Brand Intelligence ci sia quella riga.
 //
 // Qui si fa esattamente questo — si rilegge la riga grezza, la si ritrasforma
 // con la mappatura corrente e si va a RIPRENDERE dal database il record che ne
@@ -559,8 +559,8 @@ export type SpotCheckField = {
   label: string;
   /** Il valore così com'era nel foglio. */
   fromFile: string;
-  /** Il valore che Radar ha in archivio. */
-  inRadar: string;
+  /** Il valore che Agilitas Brand Intelligence ha in archivio. */
+  inAgilitas: string;
   ok: boolean;
 };
 
@@ -691,11 +691,11 @@ export async function spotCheck(fileId: number, projectId: number, n = 3): Promi
         found: Boolean(stored),
         fields: candidates
           .filter(([, fromFile]) => fromFile !== null && fromFile !== undefined && fromFile !== '')
-          .map(([label, fromFile, inRadar]) => ({
+          .map(([label, fromFile, inAgilitas]) => ({
             label,
             fromFile: showCell(fromFile),
-            inRadar: stored ? showCell(inRadar) : '—',
-            ok: Boolean(stored) && sameCell(fromFile, inRadar),
+            inAgilitas: stored ? showCell(inAgilitas) : '—',
+            ok: Boolean(stored) && sameCell(fromFile, inAgilitas),
           })),
         extras: Object.entries(extrasMap)
           .map(([col, label]) => ({ label, value: showCell(all[i][col]) }))
@@ -747,7 +747,7 @@ export async function spotCheck(fileId: number, projectId: number, n = 3): Promi
       fields.push({
         label: `${p.entity} · ${p.metric}`,
         fromFile: showCell(p.value),
-        inRadar: hit ? showCell(hit.value)
+        inAgilitas: hit ? showCell(hit.value)
           : pool.length ? showCell(pool[0].value) : '—',
         ok: Boolean(hit),
       });

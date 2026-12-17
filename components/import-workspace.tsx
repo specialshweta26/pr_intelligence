@@ -492,7 +492,7 @@ export function ImportWorkspace({ project }: { project: { id: number; name: stri
     // pagina che si aprirà vuota è peggio che non offrirla.
     const hasPeople = files.some((f) => f.status === 'imported' && f.people);
     // Le persone riconosciute vanno DETTE. Il nome sta nel titolo del foglio e
-    // non in una colonna: è una lettura di Radar, e se resta muta l'utente
+    // non in una colonna: è una lettura di Agilitas Brand Intelligence, e se resta muta l'utente
     // scopre solo per caso che il suo file di personal branding è stato capito
     // — o, peggio, crede che non lo sia stato.
     const persone = [...new Set(files
@@ -718,7 +718,7 @@ export function ImportWorkspace({ project }: { project: { id: number; name: stri
  *
  * Non è solo "che cos'è": è cosa ci finisce dentro, a cosa serve a valle e
  * cosa succede se lo lasci vuoto. E quando una colonna è già assegnata mostra
- * ANCHE che cosa Radar ha visto in quella colonna — tipo, riempimento e primi
+ * ANCHE che cosa Agilitas Brand Intelligence ha visto in quella colonna — tipo, riempimento e primi
  * valori — perché il modo più veloce per accorgersi di uno scambio è vedere
  * un numero dove ti aspettavi del testo.
  */
@@ -1580,7 +1580,7 @@ function MetricEditor({ file, busy, onAct }: {
 }
 
 /**
- * I campi conservati: le colonne che non sono un campo di Radar e che sarebbero
+ * I campi conservati: le colonne che non sono un campo di Agilitas Brand Intelligence e che sarebbero
  * andate perse. L'etichetta è modificabile perché "CAT. TRASVERSALE" dice
  * qualcosa solo a chi ha costruito quel file.
  */

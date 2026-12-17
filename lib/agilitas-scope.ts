@@ -1,16 +1,16 @@
 import { intelligenceScope, positiveId } from '@/lib/intelligence-scope';
 
-export const radarScopeCookie = 'sr_scope';
-export const radarScopeHeader = 'x-radar-scope';
-export const radarKeys = ['brand', 'period', 'start', 'end', 'source', 'market'] as const;
-export type RadarScope = ReturnType<typeof intelligenceScope>;
+export const agilitasScopeCookie = 'sr_scope';
+export const agilitasScopeHeader = 'x-agilitas-scope';
+export const agilitasKeys = ['brand', 'period', 'start', 'end', 'source', 'market'] as const;
+export type AgilitasScope = ReturnType<typeof intelligenceScope>;
 
-export function readRadarScope(params: URLSearchParams) {
-  if (!params.has('rs') && !radarKeys.some((key) => params.has(key))) return null;
+export function readAgilitasScope(params: URLSearchParams) {
+  if (!params.has('rs') && !agilitasKeys.some((key) => params.has(key))) return null;
   return intelligenceScope(Object.fromEntries(params));
 }
 
-export function radarParams(scope: RadarScope) {
+export function agilitasParams(scope: AgilitasScope) {
   const result = new URLSearchParams({ rs: '1', period: scope.period, source: scope.source ?? '' });
   if (scope.brand) result.set('brand', String(scope.brand));
   if (scope.market) result.set('market', scope.market);
@@ -21,12 +21,12 @@ export function radarParams(scope: RadarScope) {
   return result;
 }
 
-export function mergeRadarParams(target: URLSearchParams, saved: URLSearchParams) {
+export function mergeAgilitasParams(target: URLSearchParams, saved: URLSearchParams) {
   if (target.has('rs')) return target;
   const next = new URLSearchParams(target);
   next.set('rs', '1');
   const changesPeriod = target.has('period');
-  for (const key of radarKeys) {
+  for (const key of agilitasKeys) {
     if (!next.has(key) && saved.has(key) && !(changesPeriod && (key === 'start' || key === 'end'))) {
       next.set(key, saved.get(key)!);
     }
@@ -34,7 +34,7 @@ export function mergeRadarParams(target: URLSearchParams, saved: URLSearchParams
   return next;
 }
 
-export function radarPage(path: string) {
+export function agilitasPage(path: string) {
   return !/^\/(?:api|_next|login|share)(?:\/|$)/.test(path) && !/\.[a-z0-9]+$/i.test(path);
 }
 
@@ -44,21 +44,21 @@ const ownDateKeys = ['giorni', 'days', 'coverageDays', 'ids', 'event'];
 
 /** Until someone picks dates, every data page reads the 30 days its filter bar shows. */
 export function usesDefaultPeriod(path: string, params: URLSearchParams) {
-  return radarPage(path) && !keepsOwnDates.test(path) && !ownDateKeys.some((key) => params.has(key));
+  return agilitasPage(path) && !keepsOwnDates.test(path) && !ownDateKeys.some((key) => params.has(key));
 }
 
 /**
  * The scope a page hands on to the next one. In the evidence explorer the source and market are part of the
  * drill-down, so following an "Instagram" figure must not leave every other page filtered to Instagram.
  */
-export function carriedScope(path: string, scope: RadarScope | null) {
+export function carriedScope(path: string, scope: AgilitasScope | null) {
   return scope && path.startsWith('/intelligence/evidence') ? { ...scope, source: undefined, market: undefined } : scope;
 }
 
-export function radarBrand(params: URLSearchParams) {
+export function agilitasBrand(params: URLSearchParams) {
   return positiveId(params.get('brand') ?? undefined);
 }
 
-export function radarDayCount(scope: RadarScope) {
+export function agilitasDayCount(scope: AgilitasScope) {
   return Math.round((Date.parse(scope.to) - Date.parse(scope.from)) / 86_400_000);
 }

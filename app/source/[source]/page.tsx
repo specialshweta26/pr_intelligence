@@ -1,5 +1,5 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarEvidenceHref, topicPostsHref } from '@/lib/radar-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasEvidenceHref, topicPostsHref } from '@/lib/agilitas-evidence';
 import Link from 'next/link';
 import { Info } from 'lucide-react';
 import { getCurrentProject } from '@/lib/data';
@@ -35,8 +35,8 @@ export default async function SourceDeepDivePage({ params }: {
   const project = await getCurrentProject();
   if (!project) return <EmptyState message="No project configured." />;
 
-  const [d, scope] = await Promise.all([sourceDeepDive(project.id, source), getRadarScope()]);
-  const sources = (filters: Record<string, string | undefined> = {}, days = 7) => radarEvidenceHref(project.id, scope, { fonte: source, giorni: scope ? undefined : days, ...filters }, '/listening');
+  const [d, scope] = await Promise.all([sourceDeepDive(project.id, source), getAgilitasScope()]);
+  const sources = (filters: Record<string, string | undefined> = {}, days = 7) => agilitasEvidenceHref(project.id, scope, { fonte: source, giorni: scope ? undefined : days, ...filters }, '/listening');
   const window = scope ? 'selected period' : undefined;
 
   return (

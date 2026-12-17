@@ -18,7 +18,7 @@ const toggle = 'rounded-md px-2.5 py-1 text-xs transition';
 /** Trend lines with a metric switch, series toggles, a previous-period overlay and evidence links for each point. */
 export function TrendChart({ points, series, comparison, title, events = [], metrics = ['items', 'net', 'interactions'], labels, hint = 'Click any point to open the articles and posts behind it.' }: {
   points: TrendPoint[]; series: TrendSeries[]; title: string;
-  /** The dates of the previous period, when Radar was already collecting then. */
+  /** The dates of the previous period, when Agilitas Brand Intelligence was already collecting then. */
   comparison?: string | null;
   metrics?: Metric[];
   /** Names for the metrics when the series are not items, such as “Posts” for a handle. */

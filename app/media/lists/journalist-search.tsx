@@ -14,10 +14,10 @@ export function JournalistSearch({ projectId, listId, indiaPilot }: {
       <input type="hidden" name="projectId" value={projectId} />
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end">
         <label className="block text-xs text-slate-300">Beat
-          <input name="beat" list="radar-beats" required minLength={2} maxLength={100}
+          <input name="beat" list="journalist-beats" required minLength={2} maxLength={100}
             defaultValue={state?.beat} className={`${fieldClass} mt-1`} placeholder="e.g. Footwear" />
         </label>
-        <datalist id="radar-beats">
+        <datalist id="journalist-beats">
           {(indiaPilot ? ['Footwear', 'Sportswear', 'Sports business', 'Retail', 'Consumer brands', 'Startups']
             : ['Business', 'Retail', 'Technology', 'Sports', 'Sustainability']).map((beat) => <option key={beat} value={beat} />)}
         </datalist>

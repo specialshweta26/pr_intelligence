@@ -178,7 +178,7 @@ export const talkwalker: Connector = {
     const token = cfg('TALKWALKER_ACCESS_TOKEN');
     if (!token) return [];
     // Precedenza: i topic scelti in Talkwalker; poi, solo se non ce ne sono,
-    // la query booleana del progetto Radar; in mancanza di entrambi si prende
+    // la query booleana del progetto Agilitas Brand Intelligence; in mancanza di entrambi si prende
     // tutto quello che il progetto Talkwalker raccoglie.
     const topics = (q.talkwalkerTopics ?? []).filter(Boolean);
     const query = topics.length ? '' : talkwalkerQuery(q);

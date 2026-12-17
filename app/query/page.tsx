@@ -5,12 +5,12 @@ import { claudeAvailable } from '@/lib/claude';
 import { projectPlan, queryStats } from '@/lib/query-builder';
 import { PageHeader, EmptyState } from '@/components/ui';
 import { QueryStudio } from '@/components/query-studio';
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
 import { isOne8Project } from '@/lib/one8-coverage';
 
 // ---------------------------------------------------------------------------
-// Query: che cosa Radar ascolta, separato da come è fatto il progetto.
+// Query: che cosa Agilitas Brand Intelligence ascolta, separato da come è fatto il progetto.
 // ---------------------------------------------------------------------------
 
 export const metadata = { title: 'Query' };
@@ -57,13 +57,13 @@ export default async function QueryPage({ searchParams }: {
   const lens = project.mode === 'talkwalker';
 
   const [current, stats, ai, scope] = await Promise.all([
-    projectPlan(project.id), queryStats(project.id), claudeAvailable(), getRadarScope(),
+    projectPlan(project.id), queryStats(project.id), claudeAvailable(), getAgilitasScope(),
   ]);
 
   return (
     <>
       {header}
-      <Link href={`${radarEvidenceHref(project.id, scope, { source: 'instagram' }, '/social-accounts')}#add-account`}
+      <Link href={`${agilitasEvidenceHref(project.id, scope, { source: 'instagram' }, '/social-accounts')}#add-account`}
         className="mb-4 inline-block text-sm text-sky-300 hover:underline">Connect Instagram accounts for {project.name}</Link>
       {isOne8Project(project) && (
         <p className="mb-4 rounded-lg border border-sky-500/25 bg-sky-500/5 px-4 py-3 text-sm text-slate-300">

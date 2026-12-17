@@ -44,7 +44,7 @@ export function InstagramBrandOverview({ handle, report, ads, outside, taggedRea
   const since = outside.hashtagPosts.since;
   const late = since && since.toISOString() > scope.from && since;
   const oldest = report?.snapshot?.posts.map(({ date }) => date).filter((date) => date !== null).sort()[0];
-  // Radar keeps the handle's newest 50 posts, so a long period can start before the oldest of them.
+  // Agilitas Brand Intelligence keeps the handle's newest 50 posts, so a long period can start before the oldest of them.
   const cut = (report?.snapshot?.posts.length ?? 0) >= 50 && oldest !== undefined && oldest > scope.from;
   const ourTop: TopPost[] = report ? [...report.posts].sort((a, b) => (postEngagement(b) ?? -1) - (postEngagement(a) ?? -1)).slice(0, 5)
     .map((post) => ({ id: post.id, url: post.url, title: post.title, detail: [post.date && day.format(new Date(post.date)), post.reach !== null && `reached ${fmt(post.reach)}`].filter(Boolean).join(' · '), engagement: postEngagement(post) })) : [];

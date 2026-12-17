@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 // Se i dati sono più vecchi di 2 ore, lancia un refresh in background
 // all'apertura dell'app: sostituisce il cron ravvicinato non disponibile
 // sul piano free di Vercel.
-export const QUERY_PLAN_CHANGED = 'radar:query-plan-changed';
+export const QUERY_PLAN_CHANGED = 'agilitas:query-plan-changed';
 
 export function AutoRefresh({ stale, projectId }: { stale: boolean; projectId?: number }) {
   const router = useRouter();

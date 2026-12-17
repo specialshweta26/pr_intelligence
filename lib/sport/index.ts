@@ -1,4 +1,4 @@
-import { getRadarScope, radarNativeWhere, radarMentionWhere } from '@/lib/radar-scope-server';
+import { getAgilitasScope, agilitasNativeWhere, agilitasMentionWhere } from '@/lib/agilitas-scope-server';
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { sportSources, sportMatches, stockPrices, mentions } from '@/lib/db/schema';
@@ -147,8 +147,8 @@ function nearestClose(closes: { date: string; close: number }[], dateKey: string
 
 export async function sportStats(projectId: number, days = 180): Promise<SportStats> {
   const db = await getDb();
-  const scope = await getRadarScope();
-  const matchScope = radarNativeWhere(sportMatches.utcDate, scope ? { ...scope, source: undefined } : null);
+  const scope = await getAgilitasScope();
+  const matchScope = agilitasNativeWhere(sportMatches.utcDate, scope ? { ...scope, source: undefined } : null);
   const since = new Date(Date.now() - days * DAY_MS);
 
   const sourceRows = await db.select({
@@ -196,7 +196,7 @@ export async function sportStats(projectId: number, days = 180): Promise<SportSt
   }).from(mentions)
     .where(and(
       eq(mentions.projectId, projectId),
-      scope ? radarMentionWhere(scope) : gte(mentions.publishedAt, since),
+      scope ? agilitasMentionWhere(scope) : gte(mentions.publishedAt, since),
       sql`${mentions.sentimentScore} is not null`,
     ))
     .groupBy(dayExpr)

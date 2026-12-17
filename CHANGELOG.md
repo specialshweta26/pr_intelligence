@@ -1,6 +1,6 @@
 # Changelog
 
-Major, user-visible evolutions of Radar. Not every commit — the small fixes and internal
+Major, user-visible evolutions of Agilitas Brand Intelligence. Not every commit — the small fixes and internal
 refactors live in `git log`. This is the story of what the product became.
 
 ## The distillery, finished
@@ -22,7 +22,7 @@ Single files can be exported on their own, and everything ready can be imported 
 
 ## Files: computed cells, and the first tests
 
-Listening exports routinely compute engagement inside the sheet. Radar now reads the
+Listening exports routinely compute engagement inside the sheet. Agilitas Brand Intelligence now reads the
 **cached result** of a formula, not the formula — and distinguishes the three cases that
 looked identical downstream: a normal result (used), an error result like `#DIV/0!` (dropped
 instead of leaking `[object Object]` into the column), and a formula saved without its value
@@ -136,7 +136,7 @@ A visualization hub grouping every advanced chart by the question it answers: a 
 sentiment split), a Share-of-Voice streamgraph, a Source→Topic→Sentiment Sankey with
 multi-select cross-filtering, an influencer network graph, an author-tiering pyramid, a
 crisis anatomy with a forward-looking projection, a real-world geographic choropleth, an
-emotion radar, a semantic constellation, a momentum quadrant, and more.
+emotion chart, a semantic constellation, a momentum quadrant, and more.
 
 ## Foundations
 

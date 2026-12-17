@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import { getCurrentProject } from '@/lib/data';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { intelligenceScope } from '@/lib/intelligence-scope';
-import { radarParams } from '@/lib/radar-scope';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
+import { agilitasParams } from '@/lib/agilitas-scope';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
 import { socialAccountDashboard, summarizeAccountPosts } from '@/lib/social-accounts';
 import { socialPlatforms } from '@/lib/social-account-platforms';
 import { EmptyState, PageHeader } from '@/components/ui';
@@ -49,10 +49,10 @@ function postHref(value?: string) {
 }
 
 export default async function SocialAccountsPage({ searchParams }: { searchParams: Promise<{ handle?: string; status?: string }> }) {
-  const [project, user, global, params] = await Promise.all([getCurrentProject(), getCurrentUser(), getRadarScope(), searchParams]);
+  const [project, user, global, params] = await Promise.all([getCurrentProject(), getCurrentUser(), getAgilitasScope(), searchParams]);
   if (!project) return <EmptyState message="Select a brand to manage its social accounts." />;
   const scope = { ...global ?? intelligenceScope({}), brand: project.id };
-  const query = radarParams(scope).toString();
+  const query = agilitasParams(scope).toString();
   const editable = user && (isAdmin(user) || user.id === project.ownerId) && process.env.DEMO_MODE !== '1';
   const { accounts, allCount } = await socialAccountDashboard(project, scope);
   const platformRows = Object.entries(socialPlatforms).flatMap(([platform, name]) => {
@@ -60,7 +60,7 @@ export default async function SocialAccountsPage({ searchParams }: { searchParam
     return rows.length ? [{ platform, name, rows, totals: summarizeAccountPosts([...new Map(rows.flatMap(({ posts }) => posts.map((post) => [post.id, post] as const))).values()]) }] : [];
   });
   const selected = accounts.find(({ key }) => key === params.handle);
-  const handleHref = (handle: string) => `${radarEvidenceHref(project.id, scope, { handle }, '/social-accounts')}#account-detail`;
+  const handleHref = (handle: string) => `${agilitasEvidenceHref(project.id, scope, { handle }, '/social-accounts')}#account-detail`;
   const status = params.status && Object.hasOwn(statusText, params.status) ? statusText[params.status] : undefined;
   const weeks = new Map<string, NonNullable<typeof selected>['posts']>();
   for (const post of selected?.posts ?? []) {
@@ -77,7 +77,7 @@ export default async function SocialAccountsPage({ searchParams }: { searchParam
     <div className="mb-4 flex flex-wrap items-center gap-4 text-sm">
       <a href="#accounts" className={link}>Account breakdown</a>
       {editable && <a href="#add-account" className={link}>Add or update an account</a>}
-      <Link href={radarEvidenceHref(project.id, scope, {}, '/insights/owned')} className={link}>Owned vs Earned</Link>
+      <Link href={agilitasEvidenceHref(project.id, scope, {}, '/insights/owned')} className={link}>Owned vs Earned</Link>
     </div>
 
     <section className="panel mb-5 p-4" aria-labelledby="platform-breakdown">
@@ -91,13 +91,13 @@ export default async function SocialAccountsPage({ searchParams }: { searchParam
           </tr></thead>
           <tbody>{platformRows.map(({ platform, name, rows, totals }) => <tr key={platform} className="border-b border-white/5">
             <th scope="row" className="px-3 py-2 font-medium"><Link className={link}
-              href={`${radarEvidenceHref(project.id, scope, { source: platform }, '/social-accounts')}#accounts`}>{name}</Link></th>
+              href={`${agilitasEvidenceHref(project.id, scope, { source: platform }, '/social-accounts')}#accounts`}>{name}</Link></th>
             <td className="px-3 py-2 text-right tabular-nums">{fmt(rows.length)}</td><Totals totals={totals} />
           </tr>)}</tbody>
         </table>
       </div> : <p className="text-sm text-slate-400">{allCount ? 'No accounts match the selected source.' : 'Add a social account to see its performance.'}</p>}
       {scope.source && <Link className={`mt-3 inline-block text-sm ${link}`}
-        href={radarEvidenceHref(project.id, scope, { source: '' }, '/social-accounts')}>Show all platforms</Link>}
+        href={agilitasEvidenceHref(project.id, scope, { source: '' }, '/social-accounts')}>Show all platforms</Link>}
     </section>
 
     <section id="accounts" className="panel mb-5 scroll-mt-4 p-4" aria-labelledby="handle-breakdown">
@@ -134,8 +134,8 @@ export default async function SocialAccountsPage({ searchParams }: { searchParam
     {selected && <section id="account-detail" className="panel mb-5 scroll-mt-4 p-4" aria-labelledby="account-detail-heading">
       <h2 id="account-detail-heading" className="font-semibold">{selected.label} · {socialPlatforms[selected.platform]}</h2>
       {selected.platform === 'instagram' && <div className="my-2 flex flex-wrap gap-4 text-sm">
-        <Link className={link} href={radarEvidenceHref(project.id, scope, { account: selected.identifier }, '/insights/instagram')}>Instagram performance</Link>
-        <Link className={link} href={radarEvidenceHref(project.id, scope, { account: selected.identifier }, '/insights/instagram/audience')}>Audience conversations</Link>
+        <Link className={link} href={agilitasEvidenceHref(project.id, scope, { account: selected.identifier }, '/insights/instagram')}>Instagram performance</Link>
+        <Link className={link} href={agilitasEvidenceHref(project.id, scope, { account: selected.identifier }, '/insights/instagram/audience')}>Audience conversations</Link>
       </div>}
       <p className="mb-3 text-xs text-slate-400">{fmt(selected.totals.measured)} of {fmt(selected.totals.posts)} posts have at least one engagement count. Follower counts reflect a profile snapshot.</p>
       {weeks.size > 0 && <div className="mb-4 overflow-x-auto">

@@ -1,6 +1,6 @@
-import { radarEvidenceHref, topicPostsHref } from '@/lib/radar-evidence';
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarParams } from '@/lib/radar-scope';
+import { agilitasEvidenceHref, topicPostsHref } from '@/lib/agilitas-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasParams } from '@/lib/agilitas-scope';
 import Link from 'next/link';
 import { getBrandEvents, getCurrentProject } from '@/lib/data';
 import { prIntelligence, publicationName } from '@/lib/pr-intelligence';
@@ -23,7 +23,7 @@ const pct = (value: number | null) => value === null ? '—' : `${value.toFixed(
 const genres = { positive: 'Positive', neutral: 'Neutral', negative: 'Negative', unclassified: 'Unclassified' };
 
 export default async function PrIntelligencePage({ searchParams }: { searchParams: Promise<{ days?: string; country?: string }> }) {
-  const [project, params, global] = await Promise.all([getCurrentProject(), searchParams, getRadarScope()]);
+  const [project, params, global] = await Promise.all([getCurrentProject(), searchParams, getAgilitasScope()]);
   if (!project) return <EmptyState message="Choose a project to see PR Intelligence." />;
   const days = periods.find((period) => String(period) === params.days) ?? 30;
   const country = typeof params.country === 'string' && /^(unknown|[a-z]{2})$/.test(params.country) ? params.country : undefined;
@@ -33,7 +33,7 @@ export default async function PrIntelligencePage({ searchParams }: { searchParam
     global ? hasBaseline({ project, scope: global }) : true,
   ]);
   // These figures drop repeats and press releases, so they open their exact articles.
-  const exact = (ids: number[]) => radarEvidenceHref(project.id, global, { coverage: 'all', giorni: global ? undefined : days, ids: ids.slice(0, 400).join(',') }, '/listening');
+  const exact = (ids: number[]) => agilitasEvidenceHref(project.id, global, { coverage: 'all', giorni: global ? undefined : days, ids: ids.slice(0, 400).join(',') }, '/listening');
   const group = (key: string) => exact(report.ids[key] ?? []);
   const topEvents = events.map((event) => {
     const press = editorialEventItems(event.items).filter(({ related }) => !related);
@@ -45,7 +45,7 @@ export default async function PrIntelligencePage({ searchParams }: { searchParam
   const sourceCountry = country ? country === 'unknown' ? 'Unknown source country' : countryName(country) : 'All source countries';
   const eventLink = `/listening?coverage=events&giorni=${days}${country ? `&country=${encodeURIComponent(country)}` : ''}`;
 
-  const articles = (filters: Record<string, string | undefined> = {}) => radarEvidenceHref(project.id, global, {
+  const articles = (filters: Record<string, string | undefined> = {}) => agilitasEvidenceHref(project.id, global, {
     ...(global ? {} : { rs: '1', period: `${days}d` }), kind: 'article', country, ...filters });
 
   return (
@@ -68,9 +68,9 @@ export default async function PrIntelligencePage({ searchParams }: { searchParam
         <Link href="/media" className="ml-auto text-sm text-sky-300 hover:underline">Media monitoring</Link>
       </form>
       <div className="mb-4 flex flex-wrap gap-4 text-sm">
-        <Link href={`/intelligence/evidence?${new URLSearchParams({ ...(global ? Object.fromEntries(radarParams(global)) : { period: `${days}d` }), brand: String(project.id), kind: 'article', ...(country ? { country } : {}) })}`} className="text-sky-300 hover:underline">Article evidence explorer</Link>
+        <Link href={`/intelligence/evidence?${new URLSearchParams({ ...(global ? Object.fromEntries(agilitasParams(global)) : { period: `${days}d` }), brand: String(project.id), kind: 'article', ...(country ? { country } : {}) })}`} className="text-sky-300 hover:underline">Article evidence explorer</Link>
         <Link href="/media/review" className="text-sky-300 hover:underline">Coverage review</Link>
-        <Link href={radarEvidenceHref(project.id, global, { period: global ? undefined : '90d' }, '/media/markets')} className="text-sky-300 hover:underline">Market coverage and India events</Link>
+        <Link href={agilitasEvidenceHref(project.id, global, { period: global ? undefined : '90d' }, '/media/markets')} className="text-sky-300 hover:underline">Market coverage and India events</Link>
         <Link href="/media/collection" className="text-sky-300 hover:underline">Collection breakdown</Link>
       </div>
 
@@ -129,7 +129,7 @@ export default async function PrIntelligencePage({ searchParams }: { searchParam
                 <dt className="text-slate-400">{tier === 'none' ? 'No tier yet' : outletTiers[tier]}</dt>
                 <dd><Count value={count} href={exact(ids)} label={`articles in ${tier === 'none' ? 'outlets without a tier' : `tier ${tier} outlets`}`} /></dd>
               </div>)}
-              <Link href={radarEvidenceHref(project.id, global, {}, '/media/outlets')} className="ml-auto text-sky-300 hover:underline">Rate outlets</Link>
+              <Link href={agilitasEvidenceHref(project.id, global, {}, '/media/outlets')} className="ml-auto text-sky-300 hover:underline">Rate outlets</Link>
             </dl>
             {report.outletAudience.outlets > 0 && <p className="mt-2 text-xs text-slate-400">
               Outlets with an audience figure ({num.format(report.outletAudience.outlets)} of {num.format(report.outletAudience.of)}) add up to {num.format(report.outletAudience.sum)} monthly readers or viewers. Audiences overlap, so this is potential exposure and not people reached.</p>}

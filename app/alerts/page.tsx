@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
 import { getCurrentProject } from '@/lib/data';
 import { getRecentAlerts, type AlertContext } from '@/lib/alerts';
 import { PageHeader, EmptyState, SourceBadge, fmtDate } from '@/components/ui';
@@ -21,7 +21,7 @@ export default async function AlertsPage() {
   const t = await getT();
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
-  const [rows, scope] = await Promise.all([getRecentAlerts(project.id), getRadarScope()]);
+  const [rows, scope] = await Promise.all([getRecentAlerts(project.id), getAgilitasScope()]);
   const aiOn = await claudeAvailable();
 
   return (
@@ -30,7 +30,7 @@ export default async function AlertsPage() {
         title={t('page.alerts.title', 'Alerts')}
         subtitle="On every update, Agilitas Brand Intelligence checks whether the volume or tone of conversations departs from the week's norm. When an alert fires, here you find what caused it: the explanation, topics, sources and key news."
       />
-      <Link href={radarEvidenceHref(project.id, scope)} className="mb-4 inline-block text-sm text-sky-300 hover:underline">Browse evidence in this scope</Link>
+      <Link href={agilitasEvidenceHref(project.id, scope)} className="mb-4 inline-block text-sm text-sky-300 hover:underline">Browse evidence in this scope</Link>
       {rows.length === 0 ? (
         <EmptyState message={t('alerts.none', 'No alerts. The check runs on every data update.')} />
       ) : (
@@ -47,7 +47,7 @@ export default async function AlertsPage() {
               bySource: stored.bySource?.filter((item) => item.source === scope.source),
               keyMentions: stored.keyMentions?.filter((item) => item.source === scope.source),
             } : stored;
-            const evidenceHref = radarEvidenceHref(project.id, scope, {
+            const evidenceHref = agilitasEvidenceHref(project.id, scope, {
               evidenceFrom: new Date(a.createdAt.getTime() - 86_400_000).toISOString(),
               evidenceTo: a.createdAt.toISOString(),
               sentiment: a.type === 'sentiment_drop' ? 'negative' : undefined,

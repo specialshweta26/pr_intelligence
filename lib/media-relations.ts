@@ -1,4 +1,4 @@
-import { getRadarScope, radarMentionWhere } from '@/lib/radar-scope-server';
+import { getAgilitasScope, agilitasMentionWhere } from '@/lib/agilitas-scope-server';
 import { and, asc, desc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { coverageUrl } from '@/lib/brand-events';
 import { getBrandEvents, type ListeningFilters } from '@/lib/data';
@@ -64,14 +64,14 @@ export function uniqueJournalists(articles: JournalistEvidence[]) {
 
 export async function searchJournalists(projectId: number, beat: string, country?: string) {
   const db = await getDb();
-  const global = await getRadarScope();
+  const global = await getAgilitasScope();
   const since = new Date(Date.now() - 90 * 86400_000);
   const articleText = sql`lower(concat_ws(' ', ${mentions.title}, ${mentions.content}, ${mentions.topics}::text, ${mentions.articleText}))`;
   const rows = await db.select({
     author: mentions.author, community: mentions.community, source: mentions.source,
     url: mentions.url, title: mentions.title, publishedAt: mentions.publishedAt, country: mentions.country,
   }).from(mentions).where(and(
-    eq(mentions.projectId, projectId), eq(mentions.kind, 'article'), global ? radarMentionWhere(global) : gte(mentions.publishedAt, since),
+    eq(mentions.projectId, projectId), eq(mentions.kind, 'article'), global ? agilitasMentionWhere(global) : gte(mentions.publishedAt, since),
     isNotNull(mentions.url), isNotNull(mentions.author),
     sql`strpos(${articleText}, ${beat.toLowerCase()}) > 0`,
     country ? eq(mentions.country, country) : undefined,

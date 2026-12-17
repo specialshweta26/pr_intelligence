@@ -1,5 +1,5 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarDayCount } from '@/lib/radar-scope';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasDayCount } from '@/lib/agilitas-scope';
 import { sql } from 'drizzle-orm';
 import { getDb, getMeta, setMeta } from '@/lib/db';
 import { callClaude, claudeAvailable, MODELS } from '@/lib/claude';
@@ -32,7 +32,7 @@ export type FactPack = {
   days: number;
   /** Length of the recent window and of the one before it. */
   compareDays: number;
-  /** Set when Radar began collecting after the earlier window opened. Growth would then measure Radar, not the market. */
+  /** Set when Agilitas Brand Intelligence began collecting after the earlier window opened. Growth would then measure Agilitas Brand Intelligence, not the market. */
   collectingSince: string | null;
   total: number;
   totalNow: number;
@@ -79,10 +79,10 @@ export type PointOfView = {
 /** Tutti i numeri del Point of View: SQL puro, nessuna AI. */
 export async function povFactPack(projectId: number, days = 90, coverage?: ReturnType<typeof projectCoverage>): Promise<FactPack> {
   const db = await getDb();
-  const filters = await getRadarScope();
+  const filters = await getAgilitasScope();
   const { where: scope } = filters ? await loadProjectCoverage(projectId, 'comparison')
     : coverage ?? await loadProjectCoverage(projectId);
-  if (filters) days = radarDayCount(filters);
+  if (filters) days = agilitasDayCount(filters);
   const half = Math.round(days / 3);
   const nowSince = filters?.from ?? new Date(Date.now() - half * 86400_000).toISOString();
   const prevSince = filters?.previousFrom ?? new Date(Date.now() - half * 2 * 86400_000).toISOString();

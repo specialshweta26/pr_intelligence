@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
-import { readRadarScope } from '@/lib/radar-scope';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
+import { readAgilitasScope } from '@/lib/agilitas-scope';
 import { useCallback, useEffect, useState } from 'react';
 import {
   CalendarClock, Loader2, Download, Trash2, AlertTriangle, Check, Sparkles, Info,
@@ -41,7 +41,7 @@ const day = (s: string) => new Date(s).toLocaleDateString('en-GB', { day: 'numer
 
 export function PeriodicReports({ projectId, scopeQuery }: { projectId: number; scopeQuery?: string }) {
   const endpoint = `/api/report/periodic${scopeQuery ? `?${scopeQuery}` : ''}`;
-  const scope = scopeQuery ? readRadarScope(new URLSearchParams(scopeQuery)) : null;
+  const scope = scopeQuery ? readAgilitasScope(new URLSearchParams(scopeQuery)) : null;
   const [editions, setEditions] = useState<Edition[]>([]);
   const [active, setActive] = useState<string[]>([]);
   const [busy, setBusy] = useState('');
@@ -99,7 +99,7 @@ export function PeriodicReports({ projectId, scopeQuery }: { projectId: number; 
   return (
     <div className="flex flex-col gap-4">
       {scope && <p className="text-sm text-slate-400">On-demand editions use the selected dates and source. Scheduled editions retain their configured cadence.</p>}
-      <Link href={radarEvidenceHref(projectId, scope)} className="w-fit text-sm text-sky-300 hover:underline">Open report evidence</Link>
+      <Link href={agilitasEvidenceHref(projectId, scope)} className="w-fit text-sm text-sky-300 hover:underline">Open report evidence</Link>
       <section className="panel px-5 py-4">
         <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-200">
           <CalendarClock className="size-4 text-sky-400" /> Generate an edition
@@ -165,7 +165,7 @@ export function PeriodicReports({ projectId, scopeQuery }: { projectId: number; 
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <Link href={radarEvidenceHref(projectId, scope, scope ? {} : {
+                <Link href={agilitasEvidenceHref(projectId, scope, scope ? {} : {
                   period: 'custom', start: e.periodStart, end: e.periodEnd,
                 })} className="text-xs text-sky-300 hover:underline">Evidence</Link>
                 <a href={`/api/export/periodic?id=${e.id}${scopeQuery ? `&${scopeQuery}` : ''}`}

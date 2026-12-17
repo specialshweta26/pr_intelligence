@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     });
     const tools = await call(2, 'tools/list');
     const prompts = await call(3, 'prompts/list');
-    const projects = await call(4, 'tools/call', { name: 'radar_projects', arguments: {} });
+    const projects = await call(4, 'tools/call', { name: 'agilitas_projects', arguments: {} });
     const parsed = JSON.parse(projects?.content?.[0]?.text ?? '{}');
     return NextResponse.json({
       ok: true,

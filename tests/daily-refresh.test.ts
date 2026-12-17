@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 
-const dir = mkdtempSync(join(tmpdir(), 'radar-daily-'));
+const dir = mkdtempSync(join(tmpdir(), 'agilitas-daily-'));
 before(() => { process.env.PGLITE_DIR = dir; delete process.env.DATABASE_URL; delete process.env.DEMO_MODE; });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -34,7 +34,7 @@ test('every shown brand is refreshed once, and a failure does not stop the next'
     await setMeta(fullRefreshKey(id), now.toISOString());
     return { skipped: false };
   };
-  // The example project that Radar creates is hidden, so it is not read.
+  // The example project that Agilitas Brand Intelligence creates is hidden, so it is not read.
   assert.deepEqual(await refreshDueBrands(run, () => now), ['B']);
   assert.deepEqual(asked, [a.id, b.id]);
   assert.deepEqual(await refreshDueBrands(run, () => now), []);

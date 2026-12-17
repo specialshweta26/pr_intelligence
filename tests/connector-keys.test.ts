@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 
-const dir = mkdtempSync(join(tmpdir(), 'radar-keys-'));
+const dir = mkdtempSync(join(tmpdir(), 'agilitas-keys-'));
 before(() => { process.env.PGLITE_DIR = dir; delete process.env.DATABASE_URL; delete process.env.DEMO_MODE; });
 after(() => rmSync(dir, { recursive: true, force: true }));
 

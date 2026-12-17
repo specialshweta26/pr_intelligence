@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { getCurrentProject } from '@/lib/data';
 import { crisisAnatomy } from '@/lib/insights';
 import { conversationForecast } from '@/lib/forecast';
@@ -27,7 +27,7 @@ export default async function CrisisInsightPage() {
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
   const { risk, level, drivers, peak } = await crisisAnatomy(project.id, 14);
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   const forecast = await conversationForecast(project.id, 30, 7);
 
   return (
@@ -70,7 +70,7 @@ export default async function CrisisInsightPage() {
                 <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600">What drove it — topics</p>
                 <div className="flex flex-wrap gap-1.5">
                   {peak.topics.map((t) => (
-                    <Link key={t.topic} href={radarEvidenceHref(project.id, scope, { topic: t.topic, point: peak.day, period: scope ? undefined : '30d' })}
+                    <Link key={t.topic} href={agilitasEvidenceHref(project.id, scope, { topic: t.topic, point: peak.day, period: scope ? undefined : '30d' })}
                       className="rounded-full bg-sky-500/10 px-2 py-0.5 text-xs text-sky-300 hover:underline">{t.topic} · {t.n}</Link>
                   ))}
                 </div>

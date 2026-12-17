@@ -1,5 +1,5 @@
 // Copies the embedded database (.data/pglite) into the empty Postgres database
-// named by DATABASE_URL. Stop Radar first. The embedded files are only copied,
+// named by DATABASE_URL. Stop Agilitas Brand Intelligence first. The embedded files are only copied,
 // never changed, so clearing DATABASE_URL returns to them.
 import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,7 +36,7 @@ async function main() {
   const source = path.resolve(process.env.PGLITE_DIR || '.data/pglite');
   if (!existsSync(path.join(source, 'PG_VERSION'))) throw new Error(`No embedded database in ${source}.`);
 
-  const work = mkdtempSync(path.join(tmpdir(), 'radar-move-'));
+  const work = mkdtempSync(path.join(tmpdir(), 'agilitas-move-'));
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   let embedded: PGlite | undefined;
   try {

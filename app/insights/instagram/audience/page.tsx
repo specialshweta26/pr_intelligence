@@ -1,6 +1,6 @@
-import { radarEvidenceHref } from '@/lib/radar-evidence';
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarDayCount } from '@/lib/radar-scope';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasDayCount } from '@/lib/agilitas-scope';
 import Link from 'next/link';
 import { getCurrentProject } from '@/lib/data';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
@@ -28,22 +28,22 @@ export default async function InstagramAudiencePage({ searchParams }: { searchPa
     return <EmptyState message="Instagram audience analytics are available to project owners and admins." />;
   }
   const connection = await ownedInstagramConnection(project, params.account);
-  const global = await getRadarScope();
+  const global = await getAgilitasScope();
   if (global?.source && global.source !== 'instagram') {
     return <EmptyState message="This report covers Instagram. Choose Instagram or All sources in the filters to view it." />;
   }
   const lastSelectedDay = global ? new Date(Date.parse(global.to) - 1) : undefined;
   const requested = Number(params.days);
-  const days = global ? radarDayCount(global) : periods.includes(requested) ? requested : 90;
+  const days = global ? agilitasDayCount(global) : periods.includes(requested) ? requested : 90;
   const accountHref = (accountId: string | null, path = '/insights/instagram/audience') =>
-    global ? radarEvidenceHref(project.id, global, { account: accountId ?? undefined }, path)
+    global ? agilitasEvidenceHref(project.id, global, { account: accountId ?? undefined }, path)
       : `${path}?${new URLSearchParams({ days: String(days), ...(accountId ? { account: accountId } : {}) })}`;
   const [report, refresh, snapshot] = connection.accountId ? await Promise.all([
     getInstagramAudienceReport(project.id, connection.accountId, days, lastSelectedDay),
     getInstagramAudienceRefresh(project.id, connection.accountId),
     getOwnedInstagramSnapshot(project.id, connection.accountId),
   ]) : [null, null, null];
-  const evidence = (filters: Record<string, string> = {}) => radarEvidenceHref(project.id, global, {
+  const evidence = (filters: Record<string, string> = {}) => agilitasEvidenceHref(project.id, global, {
     period: global ? undefined : `${days}d`, kind: 'audience', account: connection.accountId ?? undefined, market: 'all', ...filters,
   });
   const webhookConfigured = Boolean(process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN && process.env.META_APP_SECRET);
@@ -56,7 +56,7 @@ export default async function InstagramAudiencePage({ searchParams }: { searchPa
         <Link href={evidence()}
           className="text-sm text-sky-300 hover:underline">Audience evidence explorer</Link>
         {connection.accountId && connection.hasToken && <GenerateRefresh endpoint={global
-            ? radarEvidenceHref(project.id, global, { account: connection.accountId }, '/api/insights/instagram/audience')
+            ? agilitasEvidenceHref(project.id, global, { account: connection.accountId }, '/api/insights/instagram/audience')
             : `/api/insights/instagram/audience?account=${connection.accountId}`}
           label="Refresh selected account’s conversations" busyLabel="Reading Instagram conversations…" />}
       </div>

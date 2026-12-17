@@ -256,7 +256,7 @@ export async function GET(req: Request) {
   }
   }
 
-  // 3b. Emotion radar
+  // 3b. Emotion chart
   if (has('emotions') && data.emotions.length) {
   const wsE = sheet(wb, 'Emotion profile', [
     { header: 'Emotion', key: 'e', width: 14 },
@@ -486,7 +486,7 @@ export async function GET(req: Request) {
   }
   }
 
-  // 7b. Crisis radar & peak
+  // 7b. Crisis overview & peak
   if (has('crisis') && data.crisis.peak) {
   const wsCr = sheet(wb, 'Crisis risk', [
     { header: 'Metric', key: 'm', width: 26 },

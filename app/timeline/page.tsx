@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
 import { RelationForm } from '@/app/media/relation-form';
 import { fieldClass } from '@/app/media/relation-styles';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
@@ -22,7 +22,7 @@ export default async function TimelinePage() {
   const t = await getT();
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
-  const [events, scope, user] = await Promise.all([getTimeline(project.id), getRadarScope(), getCurrentUser()]);
+  const [events, scope, user] = await Promise.all([getTimeline(project.id), getAgilitasScope(), getCurrentUser()]);
   const canEdit = !isDemoMode() && Boolean(user) && (isAdmin(user) || project.ownerId === user?.id);
 
   return (
@@ -32,7 +32,7 @@ export default async function TimelinePage() {
         title={t('page.timeline.title', 'Timeline')}
         subtitle={t('page.timeline.subtitle', 'The historical memory of your monitoring: salient events, extracted daily by AI. It grows on its own over time.')}
       />
-      <Link href={radarEvidenceHref(project.id, scope, { kind: 'article' })} className="mb-4 inline-block text-sm text-sky-300 hover:underline">Open news evidence</Link>
+      <Link href={agilitasEvidenceHref(project.id, scope, { kind: 'article' })} className="mb-4 inline-block text-sm text-sky-300 hover:underline">Open news evidence</Link>
       {canEdit && <details className="panel mb-5 p-4">
         <summary className="cursor-pointer text-sm font-semibold">Add a launch, campaign or incident</summary>
         <RelationForm action={addTimelineEvent} label="Add event" className="mt-3 grid gap-3 sm:grid-cols-[10rem_10rem_minmax(0,1fr)] [&>button]:w-fit">

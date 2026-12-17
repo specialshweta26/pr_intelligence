@@ -1,4 +1,4 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { and, desc, eq, gte, isNotNull, lte, inArray, or } from 'drizzle-orm';
 import { getDb, getMeta, setMeta } from '@/lib/db';
 import { mentions, timelineEvents } from '@/lib/db/schema';
@@ -84,7 +84,7 @@ export async function extractTimelineEvents(projectId: number): Promise<number> 
 }
 
 export async function getTimeline(projectId: number, useFilters: boolean | { start: string; end: string } = true): Promise<TimelineEvent[]> {
-  const global = useFilters === true ? await getRadarScope() : null;
+  const global = useFilters === true ? await getAgilitasScope() : null;
   if (global?.source) return [];
   const filters = typeof useFilters === 'object' ? useFilters : global;
   const db = await getDb();

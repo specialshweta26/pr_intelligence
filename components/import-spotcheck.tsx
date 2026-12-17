@@ -8,14 +8,14 @@ import { AlertTriangle, Check, FileSearch, Loader2, X } from 'lucide-react';
 //
 // Un elenco di conteggi non risponde a questa domanda: per crederci bisogna
 // fidarsi. La risposta che convince è il confronto che l'utente farebbe da
-// solo — aprire il file, guardare una riga, cercarla in Radar.
+// solo — aprire il file, guardare una riga, cercarla in Agilitas Brand Intelligence.
 //
 // Questo pannello lo fa per lui su tre righe prese agli estremi del foglio, e
 // mostra i due valori affiancati. Se una spunta manca si vede subito quale
 // campo è, e non serve sapere niente di tecnico per accorgersene.
 // ---------------------------------------------------------------------------
 
-type Field = { label: string; fromFile: string; inRadar: string; ok: boolean };
+type Field = { label: string; fromFile: string; inAgilitas: string; ok: boolean };
 type Row = { rowNumber: number; found: boolean; fields: Field[]; extras: { label: string; value: string }[] };
 type Result = {
   label: string; kind: 'mentions' | 'metrics';
@@ -115,7 +115,7 @@ export function SpotCheck({ fileId, projectId }: { fileId: number; projectId: nu
                       <tr key={f.label} className="border-t border-[var(--border)]/60 align-top">
                         <td className="py-1 pr-2 text-slate-400">{f.label}</td>
                         <td className="max-w-[16rem] truncate py-1 pr-2 text-slate-300" title={f.fromFile}>{f.fromFile}</td>
-                        <td className={`max-w-[16rem] truncate py-1 pr-2 ${f.ok ? 'text-slate-300' : 'text-amber-300'}`} title={f.inRadar}>{f.inRadar}</td>
+                        <td className={`max-w-[16rem] truncate py-1 pr-2 ${f.ok ? 'text-slate-300' : 'text-amber-300'}`} title={f.inAgilitas}>{f.inAgilitas}</td>
                         <td className="py-1">
                           {f.ok ? <Check className="size-3 text-emerald-400" /> : <X className="size-3 text-amber-400" />}
                         </td>

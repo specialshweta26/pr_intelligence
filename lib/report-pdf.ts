@@ -559,7 +559,7 @@ export const SECTION_RENDERERS: Record<SectionId, Section> = {
 
   // --- Personal branding -------------------------------------------------
   // Le persone entrano nel report come le altre sezioni, così una relazione
-  // sul personal branding si compone senza uscire da Radar.
+  // sul personal branding si compone senza uscire da Agilitas Brand Intelligence.
 
   people: {
     has: (d) => d.people.ranking.length > 1,

@@ -8,7 +8,7 @@ import { Loader2, Shapes, X } from 'lucide-react';
 // ---------------------------------------------------------------------------
 // I grafici costruiti dall'utente dentro l'hub degli insight.
 //
-// Stanno accanto a quelli di Radar perché rispondono alla stessa domanda del
+// Stanno accanto a quelli di Agilitas Brand Intelligence perché rispondono alla stessa domanda del
 // lettore — "che cosa posso guardare?" — ma non sono la stessa cosa, e la
 // differenza si vede senza doverla spiegare: solo questi hanno la X.
 // Un insight dell'app non si cancella perché non è tuo; il tuo sì.

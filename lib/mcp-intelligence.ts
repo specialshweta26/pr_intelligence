@@ -15,7 +15,7 @@ import { getOwnedInstagramAccounts, getOwnedInstagramSnapshot } from '@/lib/owne
 import { netSentiment, rank, snapshotOf, tally, type Tally } from '@/lib/portfolio';
 import { getPointOfView } from '@/lib/pov';
 import { prIntelligence } from '@/lib/pr-intelligence';
-import { withRadarScope } from '@/lib/radar-scope-server';
+import { withAgilitasScope } from '@/lib/agilitas-scope-server';
 import { sourceLabel } from '@/lib/source-label';
 import { themeIds, themeLabel } from '@/lib/themes';
 
@@ -23,17 +23,17 @@ import { themeIds, themeLabel } from '@/lib/themes';
 // and the page give the same figure. None of them calls the AI or an outside service.
 
 export const INTELLIGENCE_TOOLS = [
-  { name: 'radar_brands', title: 'Compare brands', description: 'All brands side by side for one period, or one brand: news articles, social posts and comments on own handles, net sentiment, top themes, top publications, connected social handles with followers. Start here for "how are our brands doing" or a first look at one brand.' },
-  { name: 'radar_pr', title: 'PR intelligence', description: 'Press coverage of a brand: editorial articles (press releases are counted apart), sentiment, how prominently the brand appears, outlet tiers, top publications, rising topics, share of voice against competitors, key messages found in coverage, and the latest articles with links.' },
-  { name: 'radar_social', title: 'Social intelligence', description: 'The public conversation by channel (Instagram, YouTube, Reddit and others) and the comments on own handles: volume, interactions, sentiment, themes, topics, most active public accounts and communities. News articles are left out; use radar_pr for those.' },
-  { name: 'radar_instagram', title: 'Own Instagram performance', description: 'How a brand’s own Instagram handles perform, from Meta: followers, reach, views, profile visits, posts and engagement, best posts with links, formats, hashtags, stories, paid against organic views, and the tone of comments.' },
-  { name: 'radar_instagram_mentions', title: 'Instagram posts by other people', description: 'What other people post about a brand on Instagram: posts that tag the handle and posts found through brand hashtags, with likes, comments, tone, the accounts that post most, and the top posts with links. Compare with radar_instagram for "ours against others".' },
-  { name: 'radar_ads', title: 'Instagram and Facebook ads', description: 'Ad spend, impressions, clicks, purchases, sales value, return on ad spend and cost per purchase from the connected Meta ad accounts, by platform, campaign and ad.' },
-  { name: 'radar_media_value', title: 'Earned media value', description: 'An estimate in rupees of what coverage would cost as advertising, by source and by item, with the assumptions used. It is an estimate and must be reported as one.' },
-  { name: 'radar_markets', title: 'Countries and languages', description: 'Where a brand’s coverage comes from: India, other countries and unconfirmed, and by language, each with sentiment, themes and how the country was decided.' },
-  { name: 'radar_media_relations', title: 'Journalists and campaigns', description: 'Journalists who wrote about a topic, with outlet and the article that proves it, plus the PR campaigns logged for a brand with pitches and confirmed placements.' },
-  { name: 'radar_point_of_view', title: 'Point of View', description: 'The written thesis already saved for a brand: headline, main arguments with figures, counter signals, implications and what to watch, with the sources it cites. It is never written anew from here.' },
-  { name: 'radar_search', title: 'Search articles, posts and comments', description: 'The items behind every figure, newest first, with links: filter by words, type, channel, sentiment, theme, topic, publication, country, language or author. Use it to quote evidence. "total" is the number of matches.' },
+  { name: 'agilitas_brands', title: 'Compare brands', description: 'All brands side by side for one period, or one brand: news articles, social posts and comments on own handles, net sentiment, top themes, top publications, connected social handles with followers. Start here for "how are our brands doing" or a first look at one brand.' },
+  { name: 'agilitas_pr', title: 'PR intelligence', description: 'Press coverage of a brand: editorial articles (press releases are counted apart), sentiment, how prominently the brand appears, outlet tiers, top publications, rising topics, share of voice against competitors, key messages found in coverage, and the latest articles with links.' },
+  { name: 'agilitas_social', title: 'Social intelligence', description: 'The public conversation by channel (Instagram, YouTube, Reddit and others) and the comments on own handles: volume, interactions, sentiment, themes, topics, most active public accounts and communities. News articles are left out; use agilitas_pr for those.' },
+  { name: 'agilitas_instagram', title: 'Own Instagram performance', description: 'How a brand’s own Instagram handles perform, from Meta: followers, reach, views, profile visits, posts and engagement, best posts with links, formats, hashtags, stories, paid against organic views, and the tone of comments.' },
+  { name: 'agilitas_instagram_mentions', title: 'Instagram posts by other people', description: 'What other people post about a brand on Instagram: posts that tag the handle and posts found through brand hashtags, with likes, comments, tone, the accounts that post most, and the top posts with links. Compare with agilitas_instagram for "ours against others".' },
+  { name: 'agilitas_ads', title: 'Instagram and Facebook ads', description: 'Ad spend, impressions, clicks, purchases, sales value, return on ad spend and cost per purchase from the connected Meta ad accounts, by platform, campaign and ad.' },
+  { name: 'agilitas_media_value', title: 'Earned media value', description: 'An estimate in rupees of what coverage would cost as advertising, by source and by item, with the assumptions used. It is an estimate and must be reported as one.' },
+  { name: 'agilitas_markets', title: 'Countries and languages', description: 'Where a brand’s coverage comes from: India, other countries and unconfirmed, and by language, each with sentiment, themes and how the country was decided.' },
+  { name: 'agilitas_media_relations', title: 'Journalists and campaigns', description: 'Journalists who wrote about a topic, with outlet and the article that proves it, plus the PR campaigns logged for a brand with pitches and confirmed placements.' },
+  { name: 'agilitas_point_of_view', title: 'Point of View', description: 'The written thesis already saved for a brand: headline, main arguments with figures, counter signals, implications and what to watch, with the sources it cites. It is never written anew from here.' },
+  { name: 'agilitas_search', title: 'Search articles, posts and comments', description: 'The items behind every figure, newest first, with links: filter by words, type, channel, sentiment, theme, topic, publication, country, language or author. Use it to quote evidence. "total" is the number of matches.' },
 ];
 
 const round = (value: number | null | undefined, digits = 1) => value == null ? null : Math.round(value * 10 ** digits) / 10 ** digits;
@@ -121,7 +121,7 @@ export function registerIntelligenceTools(server: McpServer) {
     return { title, description, annotations: { readOnlyHint: true, openWorldHint: false } };
   };
 
-  server.registerTool('radar_brands', { ...info('radar_brands'), inputSchema: { ...brandInput, ...periodInput, ...marketInput, ...limitInput(5, 15) } }, async (args) => {
+  server.registerTool('agilitas_brands', { ...info('agilitas_brands'), inputSchema: { ...brandInput, ...periodInput, ...marketInput, ...limitInput(5, 15) } }, async (args) => {
     const limit = args.limit ?? 5;
     const scope = readScope(args, { market: args.market });
     if ('error' in scope) return fail(scope.error);
@@ -133,12 +133,12 @@ export function registerIntelligenceTools(server: McpServer) {
       'Where compared_with_previous_period is false, collection started too late to compare. Do not report growth for that brand.'] });
   });
 
-  server.registerTool('radar_pr', { ...info('radar_pr'), inputSchema: { ...brandInput, ...periodInput, ...marketInput, ...limitInput(10, 25) } }, async (args) => {
+  server.registerTool('agilitas_pr', { ...info('agilitas_pr'), inputSchema: { ...brandInput, ...periodInput, ...marketInput, ...limitInput(10, 25) } }, async (args) => {
     const found = await open(args, { market: args.market });
     if ('error' in found) return fail(found.error);
     const { project, scope, baseline, name } = found;
     const limit = args.limit ?? 10;
-    const pr = await withRadarScope(scope, () => prIntelligence(project, 30));
+    const pr = await withAgilitasScope(scope, () => prIntelligence(project, 30));
     const earlier = <T>(value: T) => baseline ? { previous: value } : {};
     const { positive, neutral, negative, unclassified } = pr.sentiment;
     return answer({
@@ -155,11 +155,11 @@ export function registerIntelligenceTools(server: McpServer) {
       notes: [...baseline ? [] : [noBaseline], `Copies of one article count once. ${unclassified ? `${unclassified} articles have no sentiment yet.` : ''}`.trim(),
         'Monthly visits are the size of the outlets’ websites, not the number of people who read an article.',
         'Prominence is set by a person who reviews an article. Unclassified means nobody has reviewed it.',
-        'Share of voice covers only competitors set up for this brand. One article can name several brands.', 'For more articles use radar_search with kind "article".'],
+        'Share of voice covers only competitors set up for this brand. One article can name several brands.', 'For more articles use agilitas_search with kind "article".'],
     });
   });
 
-  server.registerTool('radar_social', { ...info('radar_social'), inputSchema: { ...brandInput, ...periodInput, ...marketInput,
+  server.registerTool('agilitas_social', { ...info('agilitas_social'), inputSchema: { ...brandInput, ...periodInput, ...marketInput,
     source: z.string().regex(/^[a-z0-9_-]{1,60}$/).optional().describe('One channel by source_id, e.g. instagram, youtube, reddit'), ...limitInput(8, 25) } }, async (args) => {
     const found = await open(args, { market: args.market, source: args.source });
     if ('error' in found) return fail(found.error);
@@ -181,10 +181,10 @@ export function registerIntelligenceTools(server: McpServer) {
     }).filter(({ items }) => items > 0).sort((a, b) => b.items - a.items);
     return answer({ ...header(name, scope, baseline), public_posts: describe(posts), comments_and_tags_on_own_handles: describe(comments), channels,
       notes: [...baseline ? [] : [noBaseline], 'Interactions are the likes, comments and shares the channel reported. A missing figure was not reported; it is not zero.',
-        'Private messages are never included.', 'To read the posts use radar_search with kind "post", or "audience" for comments.'] });
+        'Private messages are never included.', 'To read the posts use agilitas_search with kind "post", or "audience" for comments.'] });
   });
 
-  server.registerTool('radar_instagram', { ...info('radar_instagram'), inputSchema: { ...brandInput, ...periodInput,
+  server.registerTool('agilitas_instagram', { ...info('agilitas_instagram'), inputSchema: { ...brandInput, ...periodInput,
     handle: z.string().max(60).optional().describe('One handle, e.g. hoka_ind. Default: every connected handle of the brand'), ...limitInput(5, 25) } }, async (args) => {
     const found = await open(args, { market: 'all' });
     if ('error' in found) return fail(found.error);
@@ -225,10 +225,10 @@ export function registerIntelligenceTools(server: McpServer) {
       };
     }));
     return answer({ ...header(name, scope), handles, notes: ['Engagement is likes plus comments.', 'Reach added over days or posts counts a person once per day or post, so it is not the number of different people.',
-      'Reach and views include ads. Use radar_ads for spend.', 'An empty change means the two periods cannot be compared fairly, or the earlier one was close to zero.'] });
+      'Reach and views include ads. Use agilitas_ads for spend.', 'An empty change means the two periods cannot be compared fairly, or the earlier one was close to zero.'] });
   });
 
-  server.registerTool('radar_instagram_mentions', { ...info('radar_instagram_mentions'), inputSchema: { ...brandInput, ...periodInput, ...marketInput, ...limitInput(10, 30) } }, async (args) => {
+  server.registerTool('agilitas_instagram_mentions', { ...info('agilitas_instagram_mentions'), inputSchema: { ...brandInput, ...periodInput, ...marketInput, ...limitInput(10, 30) } }, async (args) => {
     const found = await open(args, { market: args.market });
     if ('error' in found) return fail(found.error);
     const { project, scope, name } = found;
@@ -251,7 +251,7 @@ export function registerIntelligenceTools(server: McpServer) {
     });
   });
 
-  server.registerTool('radar_ads', { ...info('radar_ads'), inputSchema: { ...brandInput, ...periodInput, platform: z.enum(['instagram', 'facebook', 'other']).optional().describe('Default: all'),
+  server.registerTool('agilitas_ads', { ...info('agilitas_ads'), inputSchema: { ...brandInput, ...periodInput, platform: z.enum(['instagram', 'facebook', 'other']).optional().describe('Default: all'),
     campaign: z.string().max(200).optional().describe('Words in the campaign name'), ...limitInput(10, 30) } }, async (args) => {
     const found = await open(args, { market: 'all' });
     if ('error' in found) return fail(found.error);
@@ -282,11 +282,11 @@ export function registerIntelligenceTools(server: McpServer) {
     });
   });
 
-  server.registerTool('radar_media_value', { ...info('radar_media_value'), inputSchema: { ...brandInput, ...periodInput, ...marketInput } }, async (args) => {
+  server.registerTool('agilitas_media_value', { ...info('agilitas_media_value'), inputSchema: { ...brandInput, ...periodInput, ...marketInput } }, async (args) => {
     const found = await open(args, { market: args.market });
     if ('error' in found) return fail(found.error);
     const { project, scope, name } = found;
-    const report = await withRadarScope(scope, () => emvReport(project.id));
+    const report = await withAgilitasScope(scope, () => emvReport(project.id));
     return answer({
       ...header(name, scope), currency: 'INR', estimated_value: report.emv, estimated_impressions: report.impressions, items: report.items, items_with_measured_reach: report.withRealReach,
       negative_items_valued_at_zero: report.negativeItems, by_source: report.bySource.map(({ source, items, impressions, emv }) => ({ source: sourceLabel(source), items, impressions, value: emv })),
@@ -298,7 +298,7 @@ export function registerIntelligenceTools(server: McpServer) {
     });
   });
 
-  server.registerTool('radar_markets', { ...info('radar_markets'), inputSchema: { ...brandInput, ...periodInput,
+  server.registerTool('agilitas_markets', { ...info('agilitas_markets'), inputSchema: { ...brandInput, ...periodInput,
     kind: z.enum(['article', 'post', 'audience']).optional().describe('News articles, public posts, or comments on own handles. Default: all'), ...limitInput(10, 30) } }, async (args) => {
     const found = await open(args, { market: 'all', kind: args.kind });
     if ('error' in found) return fail(found.error);
@@ -316,13 +316,13 @@ export function registerIntelligenceTools(server: McpServer) {
       notes: [...baseline ? [] : [noBaseline], '"Unconfirmed" means nothing in the item says which country it belongs to. Do not count it as foreign.'] });
   });
 
-  server.registerTool('radar_media_relations', { ...info('radar_media_relations'), inputSchema: { ...brandInput, ...periodInput,
+  server.registerTool('agilitas_media_relations', { ...info('agilitas_media_relations'), inputSchema: { ...brandInput, ...periodInput,
     topic: z.string().trim().min(1).max(100).optional().describe('Find journalists whose articles contain these words. Default: the brand name'), ...limitInput(15, 50) } }, async (args) => {
     const found = await open(args, { market: 'all' });
     if ('error' in found) return fail(found.error);
     const { project, scope, name } = found;
     const topic = args.topic ?? name;
-    const [articles, campaigns, lists] = await Promise.all([withRadarScope(scope, () => searchJournalists(project.id, topic)), getCampaigns(project.id), getMediaLists(project.id)]);
+    const [articles, campaigns, lists] = await Promise.all([withAgilitasScope(scope, () => searchJournalists(project.id, topic)), getCampaigns(project.id), getMediaLists(project.id)]);
     const journalists = uniqueJournalists(articles);
     return answer({
       ...header(name, scope), topic, journalists_found: journalists.length, journalists: journalists.slice(0, args.limit ?? 15),
@@ -336,7 +336,7 @@ export function registerIntelligenceTools(server: McpServer) {
     });
   });
 
-  server.registerTool('radar_point_of_view', { ...info('radar_point_of_view'), inputSchema: { ...brandInput } }, async (args) => {
+  server.registerTool('agilitas_point_of_view', { ...info('agilitas_point_of_view'), inputSchema: { ...brandInput } }, async (args) => {
     const found = await findBrand(args);
     if ('error' in found) return fail(found.error);
     const { facts, pov, reason } = await getPointOfView(found.project.id, 90, 'en');
@@ -349,7 +349,7 @@ export function registerIntelligenceTools(server: McpServer) {
       notes: ['An AI wrote this text from the collected items. Check a claim against its source before using it outside the company.', 'The text is dated. For current figures use the other tools.'] });
   });
 
-  server.registerTool('radar_search', { ...info('radar_search'), inputSchema: { ...brandInput, ...periodInput, ...marketInput,
+  server.registerTool('agilitas_search', { ...info('agilitas_search'), inputSchema: { ...brandInput, ...periodInput, ...marketInput,
     q: z.string().trim().max(180).optional().describe('One word or exact phrase found in the title, text, author or topics'),
     kind: z.enum(['article', 'post', 'audience']).optional().describe('News articles, public posts, or comments, replies and tags on own Instagram handles. Default: all'),
     interaction: z.enum(['comments', 'comment', 'reply', 'tag', 'mention']).optional().describe('Only with audience items. "comments" is comments and replies together'),

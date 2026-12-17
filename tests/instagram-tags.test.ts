@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 
-const dir = mkdtempSync(join(tmpdir(), 'radar-tags-'));
+const dir = mkdtempSync(join(tmpdir(), 'agilitas-tags-'));
 before(() => {
   Object.assign(process.env, { PGLITE_DIR: dir, META_ACCESS_TOKEN: 'fixture-only' });
   delete process.env.DATABASE_URL; delete process.env.DEMO_MODE;

@@ -6,15 +6,15 @@ import { outletList } from '@/lib/outlets';
 import { portfolioProjects } from '@/lib/portfolio';
 import { prIntelligence } from '@/lib/pr-intelligence';
 import { fold } from '@/lib/query-plan';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { isDemoMode } from '@/lib/session';
 import { OutletForm, type OutletRow } from './outlet-form';
 
 export const metadata = { title: 'Outlets' };
 
 export default async function OutletsPage() {
-  const [user, { shown }, rated, scope] = await Promise.all([getCurrentUser(), portfolioProjects(), outletList(), getRadarScope()]);
+  const [user, { shown }, rated, scope] = await Promise.all([getCurrentUser(), portfolioProjects(), outletList(), getAgilitasScope()]);
   if (!user) return <EmptyState message="Sign in to see outlets." />;
   const rows = new Map<string, OutletRow>(rated.map((outlet) => [outlet.key, {
     key: outlet.key, name: outlet.name, tier: String(outlet.tier ?? ''), category: outlet.category ?? '',
@@ -24,7 +24,7 @@ export default async function OutletsPage() {
   for (const { project, report } of reports) for (const { key, name, count } of report.publications) {
     if (name === 'Unknown publication') continue;
     const row = rows.get(key) ?? { key, name, tier: '', category: '', audience: '', audienceSource: '', coverage: [] };
-    row.coverage.push({ brand: brandName(project.name), count, href: radarEvidenceHref(project.id, scope, {
+    row.coverage.push({ brand: brandName(project.name), count, href: agilitasEvidenceHref(project.id, scope, {
       coverage: 'all', giorni: scope ? undefined : 45, ids: report.ids[`publication:${fold(name)}`].slice(0, 400).join(',') }, '/listening') });
     rows.set(key, row);
   }
@@ -35,7 +35,7 @@ export default async function OutletsPage() {
   return <>
     <PageHeader title="Outlets" subtitle={`${tiered} of ${list.length} outlets have a tier. Ratings apply to every brand. Article counts are editorial coverage, ${scope ? `${scope.start} to ${scope.end} IST` : 'last 45 days'}.`} />
     <p className="mb-4 text-sm text-slate-400">Enter an audience only when you have a figure from a source you can name, such as a media kit or a measurement provider.{' '}
-      <Link href={radarEvidenceHref(shown[0]?.id ?? 0, scope, {}, '/media/intelligence')} className="text-sky-300 hover:underline">See coverage by tier</Link></p>
+      <Link href={agilitasEvidenceHref(shown[0]?.id ?? 0, scope, {}, '/media/intelligence')} className="text-sky-300 hover:underline">See coverage by tier</Link></p>
     {list.length ? <OutletForm rows={list} editable={isAdmin(user) && !isDemoMode()} />
       : <EmptyState message="No publications were found in this period. Choose a longer one." />}
   </>;

@@ -7,7 +7,7 @@ import { looksLikePerson, personFromSheetName, PERSON_FIELD } from '@/lib/sheet-
 /**
  * Rimette il nome della persona nelle righe che l'hanno perso.
  *
- * I file importati prima che Radar leggesse il nome dal titolo del foglio
+ * I file importati prima che Agilitas Brand Intelligence leggesse il nome dal titolo del foglio
  * hanno centinaia di post senza autore: la persona c'è, ma nessuna riga lo
  * dice, e la sua scheda risulta vuota. Rifare l'import a mano sarebbe la
  * risposta sbagliata a un difetto che non ha commesso l'utente.
@@ -378,7 +378,7 @@ export async function peopleFollowerSeries(
  * Deve costare poco: gira su ogni pagina. Legge solo la tabella dei file, che
  * ha una riga per foglio, senza toccare le menzioni né le serie. Il nome sta
  * fra le costanti se l'import l'ha già scritto, e si ricava dal titolo del
- * foglio quando il file è stato caricato prima che Radar lo leggesse.
+ * foglio quando il file è stato caricato prima che Agilitas Brand Intelligence lo leggesse.
  *
  * Può contare meno persone di `detectPeople` — quelle nascoste in una colonna
  * di un foglio largo qui non si vedono — e va bene così: serve a dire "ci sono

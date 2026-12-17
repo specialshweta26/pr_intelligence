@@ -22,7 +22,7 @@ import { PALETTES, paletteColor, OVERFLOW_COLOR, type PaletteId } from '@/lib/en
 // (Z). I campi vengono dal progetto vero — mention e misure importate insieme —
 // così la stessa schermata serve un progetto di listening e uno nato da Excel.
 //
-// Radar non impedisce combinazioni insolite: a volte sono quelle giuste. Ma
+// Agilitas Brand Intelligence non impedisce combinazioni insolite: a volte sono quelle giuste. Ma
 // non lascia costruire in silenzio un grafico che mente, e lo dice in chiaro
 // sotto al titolo: una media sommata, una torta con dodici fette, una linea
 // fra categorie che non hanno un ordine.
@@ -171,9 +171,9 @@ const MAP_PRESET: Spec = {
   z: 'source', days: 90, limit: 200, palette: 'sequential',
 };
 
-export function StudioGraph({ initial, preset, coverageRevision, radarQuery }: {
+export function StudioGraph({ initial, preset, coverageRevision, agilitasQuery }: {
   coverageRevision?: string | null;
-  radarQuery?: string;
+  agilitasQuery?: string;
   initial?: { id: number; title: string; spec: Spec };
   preset?: 'map';
 }) {
@@ -195,11 +195,11 @@ export function StudioGraph({ initial, preset, coverageRevision, radarQuery }: {
   const fieldOf = (id?: string) => fields.find((f) => f.id === id);
 
   const loadFields = useCallback(async () => {
-    const res = await fetch(`/api/studio?dataset=${spec.source}${radarQuery ? `&${radarQuery}` : ''}`);
+    const res = await fetch(`/api/studio?dataset=${spec.source}${agilitasQuery ? `&${agilitasQuery}` : ''}`);
     const d = await res.json();
     if (res.ok) { setFields(d.fields ?? []); setSaved(d.saved ?? []); }
     else setError(d.error ?? 'Error');
-  }, [spec.source, coverageRevision, radarQuery]);
+  }, [spec.source, coverageRevision, agilitasQuery]);
 
   useEffect(() => { loadFields(); }, [loadFields]);
 
@@ -209,7 +209,7 @@ export function StudioGraph({ initial, preset, coverageRevision, radarQuery }: {
     if (!spec.x || !spec.y) return;
     let alive = true;
     setBusy(true); setError('');
-    fetch(`/api/studio${radarQuery ? `?${radarQuery}` : ''}`, {
+    fetch(`/api/studio${agilitasQuery ? `?${agilitasQuery}` : ''}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(spec),
     })
@@ -230,7 +230,7 @@ export function StudioGraph({ initial, preset, coverageRevision, radarQuery }: {
       .catch((e) => alive && setError((e as Error).message))
       .finally(() => alive && setBusy(false));
     return () => { alive = false; };
-  }, [spec, coverageRevision, radarQuery]);
+  }, [spec, coverageRevision, agilitasQuery]);
 
   const save = async () => {
     const res = await fetch('/api/studio', {

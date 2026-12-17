@@ -1,5 +1,5 @@
 // Wikipedia: chi modifica la pagina di un brand/persona e quando. Nessun
-// altro connettore di Radar copre questo segnale — non è una menzione da
+// altro connettore di Agilitas Brand Intelligence copre questo segnale — non è una menzione da
 // interpretare, è un fatto strutturale (chi ha toccato una pagina pubblica,
 // con quale account, cancellando o aggiungendo cosa) che spesso anticipa una
 // crisi reputazionale prima che se ne parli altrove: edit war, cancellazioni

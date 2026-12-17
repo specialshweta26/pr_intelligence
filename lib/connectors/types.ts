@@ -28,7 +28,7 @@ export interface ListeningQuery {
   talkwalkerProject?: string;
   /**
    * Topic già configurati in Talkwalker da cui prendere i documenti. Se ci
-   * sono, la query booleana di Radar non viene inviata: comanda il topic.
+   * sono, la query booleana di Agilitas Brand Intelligence non viene inviata: comanda il topic.
    */
   talkwalkerTopics?: string[];
 }

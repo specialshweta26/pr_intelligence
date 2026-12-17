@@ -8,7 +8,7 @@ import { NEWS_SOURCES, SOURCE_CATEGORY } from '@/lib/connectors';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
 import { compiledQueryCondition, loadProjectCoverage, one8Lead, type One8Lead } from '@/lib/one8-coverage';
 import { groupBrandEvents } from '@/lib/brand-events';
-import { getRadarScope, radarMentionWhere } from '@/lib/radar-scope-server';
+import { getAgilitasScope, agilitasMentionWhere } from '@/lib/agilitas-scope-server';
 import { alertScope } from '@/lib/alerts';
 
 /** Normalizza un valore sentiment (incl. legacy IT) a una delle 3 etichette EN. */
@@ -34,7 +34,7 @@ export async function getProjects() {
 export async function getCurrentProject() {
   const all = await getProjects();
   const cookieStore = await cookies();
-  const requested = (await getRadarScope())?.brand;
+  const requested = (await getAgilitasScope())?.brand;
   const wanted = requested ?? Number(cookieStore.get('sr_project')?.value);
   return all.find((p) => p.id === wanted) ?? (requested ? null : all[0] ?? null);
 }
@@ -142,7 +142,7 @@ export type ListeningFilters = {
 function listeningWhere(projectId: number, scope: Awaited<ReturnType<typeof loadProjectCoverage>>, f: ListeningFilters) {
   const query = scope.queries.find((entry) => entry.id === f.queryId);
   const inScope = f.one8Scope || (!f.queryId && !f.allCoverage);
-  const conds: SQL[] = [inScope ? scope.where : and(eq(mentions.projectId, projectId), radarMentionWhere(scope.filters))!];
+  const conds: SQL[] = [inScope ? scope.where : and(eq(mentions.projectId, projectId), agilitasMentionWhere(scope.filters))!];
   if (f.queryId) conds.push(query ? compiledQueryCondition(query) : sql`false`);
   if (f.source && !scope.filters?.source) conds.push(eq(mentions.source, f.source));
   if (f.sentiment) conds.push(eq(mentions.sentiment, f.sentiment));
@@ -336,14 +336,14 @@ export async function benchmarkData(projectId: number) {
     .where(eq(benchmarkEntities.projectId, projectId));
   const d14 = new Date(Date.now() - 14 * 86400_000);
 
-  const filters = await getRadarScope();
+  const filters = await getAgilitasScope();
   const results = [];
   for (const entity of entities) {
     if (entity.keywords.length === 0) continue;
     const match = or(...entity.keywords.flatMap((k) => [
       ilike(mentions.content, `%${k}%`), ilike(mentions.title, `%${k}%`),
     ]));
-    const where = and(eq(mentions.projectId, projectId), filters ? radarMentionWhere(filters) : gte(mentions.publishedAt, d14), match);
+    const where = and(eq(mentions.projectId, projectId), filters ? agilitasMentionWhere(filters) : gte(mentions.publishedAt, d14), match);
 
     const [agg] = await db.select({
       n: sql<number>`count(*)`,
@@ -447,7 +447,7 @@ export async function contentData(projectId: number) {
 // ---------------------------------------------------------------------------
 
 export async function briefList(projectId: number) {
-  const [db, scope] = await Promise.all([getDb(), getRadarScope()]);
+  const [db, scope] = await Promise.all([getDb(), getAgilitasScope()]);
   return db.select().from(briefs)
     .where(and(eq(briefs.projectId, projectId),
       scope ? sql`${briefs.briefDate} between ${scope.start} and ${scope.end}` : undefined,

@@ -48,7 +48,7 @@ export type EmvTopItem = {
   sentiment: string | null; impressions: number; emv: number;
 };
 export type EmvReport = {
-  /** The dates chosen at the top of Radar, or null for the default number of days. */
+  /** The dates chosen at the top of Agilitas Brand Intelligence, or null for the default number of days. */
   period: { start: string; end: string } | null;
   days: number;
   /** Rupees per 1,000 social views. `paid` means it is what the connected ad accounts really pay. */

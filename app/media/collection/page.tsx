@@ -1,11 +1,11 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import Link from 'next/link';
 import { Count } from '@/components/insight-kit';
 import { EmptyState, PageHeader } from '@/components/ui';
 import { collectedCoverage, collectionRange, countCollectionBy } from '@/lib/coverage-collection';
 import { countryName } from '@/lib/country-codes';
 import { getCurrentProject } from '@/lib/data';
-import { radarParams } from '@/lib/radar-scope';
+import { agilitasParams } from '@/lib/agilitas-scope';
 import { positiveId, webUrl } from '@/lib/media-relations';
 import { one8LeadLabels } from '@/lib/one8-coverage';
 import { sourceLabel } from '@/lib/source-label';
@@ -30,7 +30,7 @@ function Breakdown({ title, rows, href }: { title: string; rows: { name: string;
 export default async function CollectionPage({ searchParams }: {
   searchParams: Promise<{ from?: string; to?: string; page?: string; by?: string; value?: string }>;
 }) {
-  const [project, params, global] = await Promise.all([getCurrentProject(), searchParams, getRadarScope()]);
+  const [project, params, global] = await Promise.all([getCurrentProject(), searchParams, getAgilitasScope()]);
   if (!project) return <EmptyState message="Choose a project to see its collection breakdown." />;
   const { from, to, invalid } = global ? { from: new Date(global.from), to: new Date(global.to), invalid: false } : collectionRange(params.from, params.to);
   const fromValue = from.toISOString().slice(0, 16);
@@ -49,7 +49,7 @@ export default async function CollectionPage({ searchParams }: {
   const pages = Math.max(1, Math.ceil(shown.length / pageSize));
   const page = Math.min(positiveId(params.page) ?? 1, pages);
   const recordsHref = (extra: Record<string, string>) => `/media/collection?${new URLSearchParams({
-    ...(global ? Object.fromEntries(radarParams(global)) : { from: fromValue, to: toValue }), ...extra })}#records`;
+    ...(global ? Object.fromEntries(agilitasParams(global)) : { from: fromValue, to: toValue }), ...extra })}#records`;
   const pageHref = (n: number) => recordsHref({ ...(by ? { by, value: params.value! } : {}), page: String(n) });
   const group = (name: string) => (value: string) => recordsHref({ by: name, value });
   const counts = {

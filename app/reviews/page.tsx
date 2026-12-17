@@ -1,5 +1,5 @@
-import { radarEvidenceHref } from '@/lib/radar-evidence';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import { Star, Trash2, ExternalLink, ShoppingBag, MapPin, FileUp, Utensils } from 'lucide-react';
@@ -37,7 +37,7 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
   ]);
   const canEditKeys = isAdmin(currentUser);
 
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   return (
     // Verde scuro invece del blu/navy standard: la sezione recensioni è
     // volutamente autonoma dal resto dell'app (vedi il testo in PageHeader),
@@ -213,7 +213,7 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
               <p className="mb-3 text-xs text-slate-400">Last 90 days. A review can mention several themes. Ratings apply to the whole review.</p>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {stats.topics.map((theme) => (
-                  <Link key={theme.id} href={`${radarEvidenceHref(project.id, scope, { topic: stats.selectedTopic === theme.id ? undefined : theme.id }, '/reviews')}#review-evidence`}
+                  <Link key={theme.id} href={`${agilitasEvidenceHref(project.id, scope, { topic: stats.selectedTopic === theme.id ? undefined : theme.id }, '/reviews')}#review-evidence`}
                     aria-current={stats.selectedTopic === theme.id ? 'true' : undefined}
                     className="rounded-lg border border-[var(--border)] bg-white/[0.03] px-4 py-3 text-sm hover:bg-white/[0.08] aria-[current=true]:border-emerald-500">
                     <p className="font-medium text-slate-200">{theme.label}</p>

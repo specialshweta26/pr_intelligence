@@ -1,6 +1,6 @@
 import { Count } from '@/components/insight-kit';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, CircleSlash, Info, ShieldAlert } from 'lucide-react';
 import { getCurrentProject } from '@/lib/data';
@@ -30,7 +30,7 @@ const L = (lang: Lang, it: string, en: string) => (lang === 'it' ? it : en);
 export default async function KpiPage({ searchParams }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const [sp, global] = await Promise.all([searchParams, getRadarScope()]);
+  const [sp, global] = await Promise.all([searchParams, getAgilitasScope()]);
   const locale = await getLocale();
   const lang: Lang = locale === 'it' ? 'it' : 'en';
   const project = await getCurrentProject();
@@ -39,7 +39,7 @@ export default async function KpiPage({ searchParams }: {
   const days = PERIODS.includes(Number(sp.days) as (typeof PERIODS)[number]) ? Number(sp.days) : 30;
   const k = await standardKpis(project.id, days, lang);
   const r = await assessReliability(project.id, k);
-  const sources = (filters: Record<string, string | undefined>) => radarEvidenceHref(project.id, global, { giorni: global ? undefined : days, ...filters }, '/listening');
+  const sources = (filters: Record<string, string | undefined>) => agilitasEvidenceHref(project.id, global, { giorni: global ? undefined : days, ...filters }, '/listening');
   const verdictOf = new Map(r.verdicts.map((v) => [v.id, v]));
 
   const date = (d: Date) => d.toLocaleDateString(lang === 'it' ? 'it-IT' : 'en-GB', {

@@ -12,7 +12,7 @@ import type { SourceStatus } from '@/lib/ingest';
 
 export const metadata = { title: 'Sources' };
 
-// What each source is and what data Radar collects from it: shown in the hover tooltip.
+// What each source is and what data Agilitas Brand Intelligence collects from it: shown in the hover tooltip.
 const SOURCE_INFO: Record<string, string> = {
   googlenews: 'Google’s news aggregator. Collects public articles from thousands of outlets matching your keywords, with title, outlet and date. Ideal for mainstream press coverage.',
   gdelt: 'Global news index in 65+ languages (100,000+ outlets worldwide). Collects international articles by keyword: perfect for multilingual, cross-country monitoring.',

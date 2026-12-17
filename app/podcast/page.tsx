@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
 import { ExternalLink } from 'lucide-react';
 import { getCurrentProject } from '@/lib/data';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
@@ -22,7 +22,7 @@ export default async function PodcastPage() {
   const [d, user, creds] = await Promise.all([podcastData(project.id), getCurrentUser(), getConnectorCredStatuses()]);
   const admin = isAdmin(user);
   const enabled = creds.podcastindex?.configured ?? false;
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   const date = (x: Date) => x.toLocaleDateString(lang === 'it' ? 'it-IT' : 'en-GB', { day: '2-digit', month: 'short' });
 
   return (
@@ -38,7 +38,7 @@ export default async function PodcastPage() {
           'Episodes from Podcast Index, the open podcast directory: titles and descriptions are read, not the audio, so an episode that only names the topic out loud is not found. A show is “recurring” with at least three episodes on the topic spread over more than two weeks.')}
       />
       {(!scope?.source || scope.source === 'podcastindex') && <Link
-        href={radarEvidenceHref(project.id, scope, { source: 'podcastindex', period: scope ? undefined : '90d' })}
+        href={agilitasEvidenceHref(project.id, scope, { source: 'podcastindex', period: scope ? undefined : '90d' })}
         className="mb-4 inline-block text-sm text-sky-300 hover:underline">Browse podcast evidence</Link>}
 
 

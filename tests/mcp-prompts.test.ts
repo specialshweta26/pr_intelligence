@@ -9,7 +9,7 @@ import { MCP_TOOLS } from '../lib/mcp';
 test('ogni strumento nominato nei prompt esiste', () => {
   const tools = new Set(MCP_TOOLS.map((t) => t.name));
   for (const p of MCP_PROMPTS) {
-    for (const name of `${p.body} ${RULES}`.match(/radar_[a-z_]+/g) ?? []) {
+    for (const name of `${p.body} ${RULES}`.match(/agilitas_[a-z_]+/g) ?? []) {
       if (MCP_PROMPTS.some((x) => x.name === name)) continue;
       assert.ok(tools.has(name), `il prompt ${p.name} nomina ${name}, che non è uno strumento`);
     }
@@ -30,7 +30,7 @@ test('i prompt compilati non lasciano segnaposti', () => {
     const text = renderPrompt(p, { project: 'Ferrari', topic: 'richiamo', recipient: 'CMO' });
     assert.ok(!/\{\{\w+\}\}/.test(text), p.name);
   }
-  const crisis = MCP_PROMPTS.find((p) => p.name === 'radar_crisis_response')!;
+  const crisis = MCP_PROMPTS.find((p) => p.name === 'agilitas_crisis_response')!;
   assert.ok(renderPrompt(crisis, { topic: 'richiamo' }).includes('Event: richiamo.'));
 });
 

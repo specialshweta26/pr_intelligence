@@ -10,7 +10,7 @@ import { tFor, type Locale } from '@/lib/i18n-dict';
 import { NAV_LINKS, NAV_SECTIONS } from '@/lib/nav';
 import { CommandPalette, CommandHint } from './command-palette';
 import { brandName } from '@/lib/brand-name';
-import { carriedScope, mergeRadarParams, radarPage, radarParams, readRadarScope } from '@/lib/radar-scope';
+import { carriedScope, mergeAgilitasParams, agilitasPage, agilitasParams, readAgilitasScope } from '@/lib/agilitas-scope';
 
 // Menu organizzato per INTENZIONE (cosa stai facendo), non per tecnologia:
 // monitorare → analizzare → interpretare → produrre → configurare.
@@ -126,7 +126,7 @@ function ProjectSelect({ projects, currentId, compact }: {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const scope = readRadarScope(new URLSearchParams(params));
+  const scope = readAgilitasScope(new URLSearchParams(params));
   const selectedId = projects.some(({ id }) => id === scope?.brand) ? scope?.brand : currentId;
   if (projects.length === 0) return null;
   return (
@@ -137,7 +137,7 @@ function ProjectSelect({ projects, currentId, compact }: {
         if (scope) {
           const target = new URLSearchParams(params);
           for (const key of ['campaign', 'account', 'event', 'ids', 'page', 'pagina']) target.delete(key);
-          for (const [key, value] of radarParams({ ...scope, market: undefined, brand: Number(e.target.value) })) target.set(key, value);
+          for (const [key, value] of agilitasParams({ ...scope, market: undefined, brand: Number(e.target.value) })) target.set(key, value);
           window.location.assign(`${pathname}?${target}`);
         }
         else router.refresh();
@@ -172,7 +172,7 @@ function NavLinks({ pathname, alertCount = 0, peopleCount = 0, t, onNavigate }: 
   t: (k: string, f: string) => string; onNavigate?: () => void;
 }) {
   const params = useSearchParams();
-  const scope = carriedScope(pathname, readRadarScope(new URLSearchParams(params)));
+  const scope = carriedScope(pathname, readAgilitasScope(new URLSearchParams(params)));
   // A page belongs to the link with the longest matching address, so "/insights/instagram"
   // lights its own entry and "/insights/flow" lights the chart library.
   const parent = pageParents[pathname] ?? pathname;
@@ -186,7 +186,7 @@ function NavLinks({ pathname, alertCount = 0, peopleCount = 0, t, onNavigate }: 
           return (
           <Link
             key={href}
-            href={scope && radarPage(href) ? `${href}?${mergeRadarParams(new URLSearchParams(), radarParams(scope))}` : href}
+            href={scope && agilitasPage(href) ? `${href}?${mergeAgilitasParams(new URLSearchParams(), agilitasParams(scope))}` : href}
             onClick={onNavigate}
             className={`flex items-center gap-2.5 rounded-lg transition-colors ${
               primary ? 'px-3 py-1.5 text-[15px]' : 'py-1 pl-3 pr-3 text-[13px]'

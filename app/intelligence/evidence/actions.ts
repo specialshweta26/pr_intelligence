@@ -8,7 +8,7 @@ import { getDb } from '@/lib/db';
 import { mentions } from '@/lib/db/schema';
 import { isDemoMode } from '@/lib/session';
 
-/** Say which market an item belongs to. An empty choice returns it to Radar's own rules. */
+/** Say which market an item belongs to. An empty choice returns it to Agilitas Brand Intelligence's own rules. */
 export async function correctMarket(formData: FormData) {
   const id = Number(formData.get('mention'));
   const choice = String(formData.get('market') ?? '');

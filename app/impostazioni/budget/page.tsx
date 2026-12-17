@@ -12,7 +12,7 @@ import { ExternalLink } from 'lucide-react';
 
 export const metadata = { title: 'Budget' };
 
-// How each paid connector is billed — by the provider, not metered by Radar.
+// How each paid connector is billed — by the provider, not metered by Agilitas Brand Intelligence.
 const PAID_NOTE: Record<string, string> = {
   x: 'X API — Basic plan, a flat ~$200/month subscription billed by X.',
   newsapi: 'NewsAPI — free developer tier, paid plans for production. Billed by newsapi.org.',

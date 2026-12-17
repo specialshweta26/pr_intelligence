@@ -134,7 +134,7 @@ export async function runPipeline(opts: { full?: boolean; digest?: boolean; proj
       });
       if (interest.tried) console.log(`[pipeline] interesse di ricerca: ${interest.points} punti`);
 
-      // Daily readings: without them Radar only knows today's counters, never how they moved.
+      // Daily readings: without them Agilitas Brand Intelligence only knows today's counters, never how they moved.
       await recordMentionMetrics(project.id).catch((e) => console.error(`[pipeline] metric history failed for "${project.name}":`, e));
       const accounts = await syncAccountsDaily(project).catch((e) => {
         console.error(`[pipeline] account refresh failed for "${project.name}":`, e);
@@ -245,7 +245,7 @@ export async function runPipeline(opts: { full?: boolean; digest?: boolean; proj
       if (opts.full) await setMeta(fullRefreshKey(project.id), new Date().toISOString());
     }
 
-    // Retention: 90 giorni (free tier Neon) — MA SOLO SU CIÒ CHE RADAR RACCOGLIE.
+    // Retention: 90 giorni (free tier Neon) — MA SOLO SU CIÒ CHE AGILITAS RACCOGLIE.
     //
     // Quello che arriva da un file caricato non è uno stream che si rinnova: è
     // l'archivio di chi lo ha caricato, e spesso è per definizione vecchio —

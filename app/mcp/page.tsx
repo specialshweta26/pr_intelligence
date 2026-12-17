@@ -12,7 +12,7 @@ import { McpSelfTest, TokenGenerator } from '@/components/mcp-client';
 import { L, Section } from '@/components/facts-ui';
 
 // ---------------------------------------------------------------------------
-// MCP: Radar dentro Claude e Copilot.
+// MCP: Agilitas Brand Intelligence dentro Claude e Copilot.
 //
 // Il server esisteva già (/api/mcp) ma non si vedeva da nessuna parte: per
 // accenderlo serviva una variabile d'ambiente, per sapere che strumenti
@@ -60,8 +60,8 @@ export default async function McpPage() {
     mcpServers: {
       'agilitas-brand-intelligence': {
         command: 'npx',
-        args: ['-y', 'mcp-remote', endpoint, '--header', 'Authorization:${RADAR_AUTH}'],
-        env: { RADAR_AUTH: `Bearer ${TOKEN}` },
+        args: ['-y', 'mcp-remote', endpoint, '--header', 'Authorization:${AGILITAS_AUTH}'],
+        env: { AGILITAS_AUTH: `Bearer ${TOKEN}` },
       },
     },
   }, null, 2);

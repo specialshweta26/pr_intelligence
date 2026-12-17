@@ -5,7 +5,7 @@ import { cfg } from '@/lib/connector-config';
 // ---------------------------------------------------------------------------
 // Podcast Index — gli episodi dei podcast che parlano del tema.
 //
-// L'audio è il canale che Radar non vedeva: un tema può essere discusso per
+// L'audio è il canale che Agilitas Brand Intelligence non vedeva: un tema può essere discusso per
 // ore in trasmissioni che nessun feed di notizie riporta. Podcast Index è la
 // directory aperta dei podcast, gestita da una non profit, con chiave e
 // segreto gratuiti.

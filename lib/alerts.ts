@@ -1,4 +1,4 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { loadProjectCoverage } from '@/lib/one8-coverage';
 import { and, eq, gte, lt, sql, desc } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
@@ -142,7 +142,7 @@ export function alertScope(revision: string | null) {
 }
 
 export async function getRecentAlerts(projectId: number, limit = 50) {
-  const [{ revision }, filters] = await Promise.all([loadProjectCoverage(projectId, 'unfiltered'), getRadarScope()]);
+  const [{ revision }, filters] = await Promise.all([loadProjectCoverage(projectId, 'unfiltered'), getAgilitasScope()]);
   const db = await getDb();
   return db.select().from(alerts)
     .where(and(eq(alerts.projectId, projectId), alertScope(revision),

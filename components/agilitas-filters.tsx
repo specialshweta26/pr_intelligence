@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { CalendarRange } from 'lucide-react';
 import { intelligencePeriods, intelligenceScope } from '@/lib/intelligence-scope';
-import { carriedScope, mergeRadarParams, radarKeys, radarPage, radarParams, radarScopeCookie, readRadarScope, usesDefaultPeriod } from '@/lib/radar-scope';
+import { carriedScope, mergeAgilitasParams, agilitasKeys, agilitasPage, agilitasParams, agilitasScopeCookie, readAgilitasScope, usesDefaultPeriod } from '@/lib/agilitas-scope';
 import { sourceLabel } from '@/lib/source-label';
 import { brandName } from '@/lib/brand-name';
 
@@ -16,17 +16,17 @@ const otherPeriods = Object.entries(intelligencePeriods).filter(([key]) => !Obje
 // These tabs read saved, imported or specialist data that may keep its own dates.
 const ownDates = /^\/(?:brief|settings|impostazioni|query|import|mcp|sport|evidenze|verifiche|people|tv|pov)(?:\/|$)/;
 
-export function RadarFilters({ brands, currentId, sources }: {
+export function AgilitasFilters({ brands, currentId, sources }: {
   brands: { id: number; name: string; marketMode: string }[]; currentId: number | null; sources: string[];
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const router = useRouter();
   const current = params.toString();
-  const active = readRadarScope(new URLSearchParams(current));
+  const active = readAgilitasScope(new URLSearchParams(current));
   const scope = active ?? intelligenceScope({});
   const dated = Boolean(active) || usesDefaultPeriod(pathname, new URLSearchParams(current));
-  const enabled = brands.length > 0 && radarPage(pathname);
+  const enabled = brands.length > 0 && agilitasPage(pathname);
   const brand = brands.some(({ id }) => id === scope.brand) ? scope.brand : currentId ?? undefined;
   const [customOpen, setCustomOpen] = useState(false);
   const allBrands = pathname === '/portfolio';
@@ -41,16 +41,16 @@ export function RadarFilters({ brands, currentId, sources }: {
   useEffect(() => {
     if (!enabled) return;
     const query = new URLSearchParams(current);
-    const stored = document.cookie.split('; ').find((value) => value.startsWith(`${radarScopeCookie}=`))?.slice(radarScopeCookie.length + 1);
+    const stored = document.cookie.split('; ').find((value) => value.startsWith(`${agilitasScopeCookie}=`))?.slice(agilitasScopeCookie.length + 1);
     let previous = '';
     try { previous = stored ? decodeURIComponent(stored) : ''; } catch { /* ignore malformed preferences */ }
-    const next = previous ? mergeRadarParams(query, new URLSearchParams(previous)) : query;
-    const selection = readRadarScope(next);
+    const next = previous ? mergeAgilitasParams(query, new URLSearchParams(previous)) : query;
+    const selection = readAgilitasScope(next);
     if (!selection) return;
     if (selection.brand && !brands.some(({ id }) => id === selection.brand)) return;
-    const canonical = radarParams(selection).toString();
-    const saved = radarParams(carriedScope(pathname, selection)!).toString();
-    document.cookie = `${radarScopeCookie}=${encodeURIComponent(saved)};path=/;max-age=31536000;SameSite=Lax`;
+    const canonical = agilitasParams(selection).toString();
+    const saved = agilitasParams(carriedScope(pathname, selection)!).toString();
+    document.cookie = `${agilitasScopeCookie}=${encodeURIComponent(saved)};path=/;max-age=31536000;SameSite=Lax`;
     if (selection.brand) document.cookie = `sr_project=${selection.brand};path=/;max-age=31536000;SameSite=Lax`;
     if (!query.has('rs')) {
       const url = new URL(window.location.href);
@@ -61,13 +61,13 @@ export function RadarFilters({ brands, currentId, sources }: {
 
   useEffect(() => {
     if (!enabled || !active) return;
-    const carried = radarParams(carriedScope(pathname, active)!);
+    const carried = agilitasParams(carriedScope(pathname, active)!);
     function follow(event: MouseEvent) {
       const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
       if (!anchor || anchor.hasAttribute('download') || anchor.getAttribute('href')?.startsWith('#')) return;
       const target = new URL(anchor.href);
-      if (target.origin !== location.origin || !radarPage(target.pathname) || target.searchParams.has('rs')) return;
-      target.search = mergeRadarParams(target.searchParams, carried).toString();
+      if (target.origin !== location.origin || !agilitasPage(target.pathname) || target.searchParams.has('rs')) return;
+      target.search = mergeAgilitasParams(target.searchParams, carried).toString();
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || anchor.target === '_blank') {
         anchor.href = target.href;
         return;
@@ -86,7 +86,7 @@ export function RadarFilters({ brands, currentId, sources }: {
     const changingBrand = values.brand !== undefined && Number(values.brand) !== brand;
     const next: Record<string, string> = { brand: String(brand ?? ''), period: scope.period, source: scope.source ?? '', market: changingBrand ? '' : scope.market ?? '', start: scope.start, end: scope.end, ...values };
     const ownTab = pathname === '/media/markets' ? target.get('market') : null;
-    for (const key of [...radarKeys, 'page', 'pagina', 'point', 'event', 'ids', 'evidenceFrom', 'evidenceTo', 'giorni', 'days', 'coverageDays']) target.delete(key);
+    for (const key of [...agilitasKeys, 'page', 'pagina', 'point', 'event', 'ids', 'evidenceFrom', 'evidenceTo', 'giorni', 'days', 'coverageDays']) target.delete(key);
     if (changingBrand) for (const key of ['account', 'handle', 'campaign', 'query']) target.delete(key);
     for (const [key, value] of Object.entries(next)) if (value || key === 'source') target.set(key, value);
     if (ownTab) target.set('market', ownTab);

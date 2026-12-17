@@ -3,7 +3,7 @@ import { SOURCE_META } from '@/lib/connectors';
 // ---------------------------------------------------------------------------
 // Il nome di una fonte.
 //
-// SOURCE_META elenca i CONNETTORI: le fonti che Radar sa interrogare da solo.
+// SOURCE_META elenca i CONNETTORI: le fonti che Agilitas Brand Intelligence sa interrogare da solo.
 // Ma un progetto nato da fogli di calcolo porta fonti che nessun connettore
 // produce — "linkedin", "instagram-feed", "ig-story" — e trattarle come
 // sconosciute significava lasciarle senza nome nei badge, fuori dai filtri e

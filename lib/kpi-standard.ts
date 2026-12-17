@@ -1,4 +1,4 @@
-import { radarDayCount } from '@/lib/radar-scope';
+import { agilitasDayCount } from '@/lib/agilitas-scope';
 import { and, eq, gte, ilike, lt, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { benchmarkEntities, mentions, projects } from '@/lib/db/schema';
@@ -6,7 +6,7 @@ import { benchmarkEntities, mentions, projects } from '@/lib/db/schema';
 // ---------------------------------------------------------------------------
 // I KPI standard del social listening, con le formule scritte.
 //
-// Radar aveva molti numeri e nessun glossario: il sentiment medio su una scala
+// Agilitas Brand Intelligence aveva molti numeri e nessun glossario: il sentiment medio su una scala
 // -1..+1, un punteggio di engagement pesato, la quota di voce solo in grafico.
 // Chi porta un report in riunione deve poter dire COME è calcolato ogni
 // numero, e confrontarlo con quello che gli arriva da Talkwalker o da
@@ -304,7 +304,7 @@ export async function standardKpis(
 ): Promise<StandardKpis> {
   const db = await getDb();
   const { where: scope, one8, filters } = await loadProjectCoverage(projectId, 'source');
-  if (filters) days = radarDayCount(filters);
+  if (filters) days = agilitasDayCount(filters);
   const { current, previous } = filters ? {
     current: { from: new Date(filters.from), to: new Date(filters.to), days },
     previous: { from: new Date(filters.previousFrom), to: new Date(filters.from), days },
@@ -323,7 +323,7 @@ export async function standardKpis(
   ]);
 
   const notes: string[] = [];
-  // Le menzioni raccolte da Radar restano novanta giorni: un confronto che
+  // Le menzioni raccolte da Agilitas Brand Intelligence restano novanta giorni: un confronto che
   // comincia prima non è più piccolo, è incompleto. I file importati invece
   // restano tutti (lib/pipeline.ts), quindi lì il confronto regge.
   const retentionCut = new Date(now.getTime() - RETENTION_DAYS * 86400_000);

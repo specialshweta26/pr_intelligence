@@ -6,7 +6,7 @@ import test, { after, before } from 'node:test';
 import { intelligenceScope } from '../lib/intelligence-scope';
 import { isHomeHandle, marketOf } from '../lib/markets';
 
-const dir = mkdtempSync(join(tmpdir(), 'radar-markets-'));
+const dir = mkdtempSync(join(tmpdir(), 'agilitas-markets-'));
 before(() => { process.env.PGLITE_DIR = dir; delete process.env.DATABASE_URL; delete process.env.DEMO_MODE; });
 after(() => rmSync(dir, { recursive: true, force: true }));
 

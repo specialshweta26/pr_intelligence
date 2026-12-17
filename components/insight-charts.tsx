@@ -849,13 +849,13 @@ export function Sparkline({ values }: { values: number[] }) {
   );
 }
 
-// ── 2b. Emotion Radar ─────────────────────────────────────────────────────
+// ── 2b. Emotion chart ─────────────────────────────────────────────────────
 type EmotionSlice = { emotion: string; value: number; share: number };
 const EMOTION_LABEL: Record<string, string> = {
   joy: 'Joy', trust: 'Trust', fear: 'Fear', anger: 'Anger', sadness: 'Sadness', surprise: 'Surprise',
 };
 
-export function EmotionRadar({ data }: { data: EmotionSlice[] }) {
+export function EmotionChart({ data }: { data: EmotionSlice[] }) {
   const rows = data.map((d) => ({ ...d, label: EMOTION_LABEL[d.emotion] ?? d.emotion }));
   return (
     <ResponsiveContainer width="100%" height={420}>

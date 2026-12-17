@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm';
 import { historyDay, periodChange } from '../lib/metric-history';
 import { outletEntry, readVisits } from '../lib/outlets';
 
-const dir = mkdtempSync(join(tmpdir(), 'radar-foundations-'));
+const dir = mkdtempSync(join(tmpdir(), 'agilitas-foundations-'));
 before(() => { process.env.PGLITE_DIR = dir; delete process.env.DATABASE_URL; delete process.env.DEMO_MODE; });
 after(() => rmSync(dir, { recursive: true, force: true }));
 

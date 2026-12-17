@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { parseSheet } from '../lib/import';
 
-// Il foglio è l'unico punto in cui Radar riceve dati che non ha raccolto lui.
+// Il foglio è l'unico punto in cui Agilitas Brand Intelligence riceve dati che non ha raccolto lui.
 // Quello che si perde qui non si recupera più a valle: se una colonna calcolata
 // arriva vuota, tutte le classifiche per engagement sono sbagliate e nessuna
 // schermata lo segnala.

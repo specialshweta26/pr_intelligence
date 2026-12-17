@@ -108,7 +108,7 @@ export async function snapshotOf(context: Awaited<ReturnType<typeof brandContext
 }
 export type BrandSnapshot = NonNullable<Awaited<ReturnType<typeof brandSnapshot>>>;
 
-/** Brands left out of All brands. Until someone chooses, only Radar's example project is hidden. */
+/** Brands left out of All brands. Until someone chooses, only Agilitas Brand Intelligence's example project is hidden. */
 export const isHiddenBrand = (project: { id: number; name: string }, hidden: number[] | null) =>
   hidden ? hidden.includes(project.id) : project.name === exampleProject;
 

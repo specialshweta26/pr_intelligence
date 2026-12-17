@@ -6,7 +6,7 @@ import test, { after, before } from 'node:test';
 import { eq } from 'drizzle-orm';
 import { instagramWatchlistReportKey, type InstagramWatchlistReport } from '../lib/instagram-watchlist';
 
-const dir = mkdtempSync(join(tmpdir(), 'radar-instagram-'));
+const dir = mkdtempSync(join(tmpdir(), 'agilitas-instagram-'));
 before(() => {
   Object.assign(process.env, { PGLITE_DIR: dir, META_ACCESS_TOKEN: 'fixture-only', INSTAGRAM_USER_ID: '456' });
   delete process.env.DATABASE_URL; delete process.env.DEMO_MODE;

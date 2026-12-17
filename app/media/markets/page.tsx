@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { getCurrentProject } from '@/lib/data';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { intelligenceScope, positiveId } from '@/lib/intelligence-scope';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
 import { articleMarkets, marketCoverage, marketPublication, type ArticleMarket } from '@/lib/market-coverage';
 import { sourceLabel } from '@/lib/source-label';
 import { webUrl } from '@/lib/media-relations';
@@ -19,7 +19,7 @@ const number = (value: number | null) => value === null ? '—' : fmtNum(value);
 export default async function MarketCoveragePage({ searchParams }: {
   searchParams: Promise<{ market?: string; articles?: string; events?: string }>;
 }) {
-  const [project, global, params] = await Promise.all([getCurrentProject(), getRadarScope(), searchParams]);
+  const [project, global, params] = await Promise.all([getCurrentProject(), getAgilitasScope(), searchParams]);
   if (!project) return <EmptyState message="Select a brand to view market coverage." />;
   const scope = { ...(global ?? intelligenceScope({ period: '90d' })), brand: project.id };
   const selected = params.market && Object.hasOwn(articleMarkets, params.market) ? params.market as ArticleMarket : 'india';
@@ -28,15 +28,15 @@ export default async function MarketCoveragePage({ searchParams }: {
   const articlePage = Math.min(positiveId(params.articles) ?? 1, Math.max(1, Math.ceil(articles.length / 30)));
   const eventPage = Math.min(positiveId(params.events) ?? 1, Math.max(1, Math.ceil(report.events.length / 12)));
   const pageHref = (extra: Record<string, string | number>, section: string) =>
-    `${radarEvidenceHref(project.id, scope, { market: selected, articles: articlePage, events: eventPage, ...extra }, '/media/markets')}#${section}`;
+    `${agilitasEvidenceHref(project.id, scope, { market: selected, articles: articlePage, events: eventPage, ...extra }, '/media/markets')}#${section}`;
 
   return <>
     <PageHeader title="Market Coverage" subtitle={`${project.name} · ${scope.start} to ${scope.end} IST`} />
     <div className="mb-4 flex flex-wrap gap-4 text-sm">
-      <Link className={link} href={radarEvidenceHref(project.id, scope, {}, '/media/intelligence')}>PR Intelligence</Link>
+      <Link className={link} href={agilitasEvidenceHref(project.id, scope, {}, '/media/intelligence')}>PR Intelligence</Link>
       <a className={link} href="#india-events">India event groups</a>
       <a className={link} href="#articles">Article evidence</a>
-      {scope.source && <Link className={link} href={radarEvidenceHref(project.id, scope, { source: '' }, '/media/markets')}>Show all sources</Link>}
+      {scope.source && <Link className={link} href={agilitasEvidenceHref(project.id, scope, { source: '' }, '/media/markets')}>Show all sources</Link>}
     </div>
 
     <div className="mb-3 grid gap-3 sm:grid-cols-3">

@@ -17,7 +17,7 @@ import { join } from 'node:path';
 // Gira su un PGlite usa-e-getta: nessun database di sviluppo viene sfiorato.
 // ---------------------------------------------------------------------------
 
-const dir = mkdtempSync(join(tmpdir(), 'radar-studio-'));
+const dir = mkdtempSync(join(tmpdir(), 'agilitas-studio-'));
 process.env.PGLITE_DIR = dir;
 delete process.env.DATABASE_URL;
 delete process.env.DEMO_MODE;

@@ -1,5 +1,5 @@
 import { intelligenceTimeZone } from '@/lib/intelligence-scope';
-import { radarDayCount } from '@/lib/radar-scope';
+import { agilitasDayCount } from '@/lib/agilitas-scope';
 import { loadProjectCoverage } from '@/lib/one8-coverage';
 import { sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
@@ -67,7 +67,7 @@ export async function conversationForecast(
 ): Promise<ConversationForecast> {
   const db = await getDb();
   const { where: scope, filters } = await loadProjectCoverage(projectId);
-  if (filters) days = radarDayCount(filters);
+  if (filters) days = agilitasDayCount(filters);
   const zone = filters ? intelligenceTimeZone : TZ;
   const since = new Date(filters?.from ?? Date.now() - days * 86400_000);
 

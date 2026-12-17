@@ -1,5 +1,5 @@
-import { radarMentionWhere } from '@/lib/radar-scope-server';
-import type { RadarScope } from '@/lib/radar-scope';
+import { agilitasMentionWhere } from '@/lib/agilitas-scope-server';
+import type { AgilitasScope } from '@/lib/agilitas-scope';
 import { loadProjectCoverage } from '@/lib/one8-coverage';
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
 import { getDb, getMeta, setMeta } from '@/lib/db';
@@ -61,7 +61,7 @@ export type Provenance = {
   periodTo: string;
   periodMentions: number;
   generatedAt: string;
-  radarSource?: string | null;
+  agilitasSource?: string | null;
 };
 
 export type PeriodicReport = {
@@ -74,14 +74,14 @@ const fmt = (d: Date) => d.toISOString().slice(0, 10);
 const itDate = (s: string) => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** I numeri del periodo, da SQL. Nessun modello li tocca. */
-async function periodStats(projectId: number, from: Date, to: Date, filters: RadarScope | null = null) {
+async function periodStats(projectId: number, from: Date, to: Date, filters: AgilitasScope | null = null) {
   const db = await getDb();
   const { where: scope } = await loadProjectCoverage(projectId, 'unfiltered');
   const span = to.getTime() - from.getTime();
   const prevFrom = new Date(from.getTime() - span);
 
   const window = and(
-    scope, radarMentionWhere(filters, 'source'),
+    scope, agilitasMentionWhere(filters, 'source'),
     gte(mentions.publishedAt, from),
     lt(mentions.publishedAt, to),
   );
@@ -94,7 +94,7 @@ async function periodStats(projectId: number, from: Date, to: Date, filters: Rad
       authors: sql<number>`count(distinct ${mentions.author})`,
     }).from(mentions).where(window),
     db.select({ n: sql<number>`count(*)` }).from(mentions).where(and(
-      scope, radarMentionWhere(filters, 'source'),
+      scope, agilitasMentionWhere(filters, 'source'),
       gte(mentions.publishedAt, prevFrom),
       lt(mentions.publishedAt, from),
     )),
@@ -176,7 +176,7 @@ const OUTLINE: { title: string; sections: SectionId[] }[] = [
  * Genera un'edizione: legge i numeri, decide la tesi secondo la cadenza e
  * compone la scaletta. Non salva: pensarci al chiamante.
  */
-export async function buildPeriodicReport(project: Project, cadence: Cadence, filters: RadarScope | null = null): Promise<{
+export async function buildPeriodicReport(project: Project, cadence: Cadence, filters: AgilitasScope | null = null): Promise<{
   periodStart: string; periodEnd: string; pages: ReportPage[]; provenance: Provenance;
   pov: PointOfView | null;
 }> {
@@ -186,7 +186,7 @@ export async function buildPeriodicReport(project: Project, cadence: Cadence, fi
     const provenance: Provenance = {
       povGeneratedAt: null, povAgeDays: null, povWindowDays: null, povMentions: null, povSources: null,
       povReused: false, periodFrom: filters.start, periodTo: filters.end, periodMentions: stats.total,
-      generatedAt: new Date().toISOString(), radarSource: filters.source ?? null,
+      generatedAt: new Date().toISOString(), agilitasSource: filters.source ?? null,
     };
     const scopeLabel = filters.source ?? 'All sources';
     return { periodStart: filters.start, periodEnd: filters.end, provenance, pov: null, pages: [{
@@ -282,12 +282,12 @@ export async function saveEdition(
   return row.id;
 }
 
-export async function listEditions(projectId: number, limit = 40, filters?: RadarScope | null): Promise<PeriodicReport[]> {
+export async function listEditions(projectId: number, limit = 40, filters?: AgilitasScope | null): Promise<PeriodicReport[]> {
   const db = await getDb();
   const rows = await db.select().from(periodicReports)
     .where(and(eq(periodicReports.projectId, projectId),
       filters ? sql`${periodicReports.periodStart} <= ${filters.end} and ${periodicReports.periodEnd} >= ${filters.start}` : undefined,
-      filters?.source ? sql`${periodicReports.provenance}->>'radarSource' = ${filters.source}` : undefined))
+      filters?.source ? sql`${periodicReports.provenance}->>'agilitasSource' = ${filters.source}` : undefined))
     .orderBy(desc(periodicReports.createdAt)).limit(limit);
   return rows.map((r) => ({
     ...r, cadence: r.cadence as Cadence,

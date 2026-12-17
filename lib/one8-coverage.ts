@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { getDb } from '@/lib/db';
 import { mentions, projects } from '@/lib/db/schema';
 import { one8BrandPattern as brand, one8RestaurantPattern } from '@/lib/one8-brand';
-import { getRadarScope, radarMentionWhere } from '@/lib/radar-scope-server';
+import { getAgilitasScope, agilitasMentionWhere } from '@/lib/agilitas-scope-server';
 import { defaultMarket, marketWhere, placedSql } from '@/lib/markets';
 import { compilePlan, fold, requiredGroups, type CompiledQuery } from '@/lib/query-plan';
 
@@ -69,7 +69,7 @@ export async function getCoverageProject(projectId: number) {
 }
 
 export async function loadProjectCoverage(projectId: number, window: 'current' | 'comparison' | 'source' | 'unfiltered' = 'current') {
-  const [project, filters] = await Promise.all([getCoverageProject(projectId), window === 'unfiltered' ? null : getRadarScope()]);
+  const [project, filters] = await Promise.all([getCoverageProject(projectId), window === 'unfiltered' ? null : getAgilitasScope()]);
   const ignored = !filters || Boolean(filters.brand && filters.brand !== projectId);
   const coverage = projectCoverage(project ?? { id: projectId, name: '', queryPlan: null, mode: 'listening' }, ignored ? undefined : filters.market);
   if (!filters || ignored || window === 'unfiltered') {
@@ -77,7 +77,7 @@ export async function loadProjectCoverage(projectId: number, window: 'current' |
   }
   const revision = createHash('sha256').update(JSON.stringify([coverage.revision, filters.from, filters.to, filters.source, window]))
     .digest('hex').slice(0, 16);
-  return { ...coverage, where: and(coverage.where, radarMentionWhere(filters, window))!, revision, filters, baseWhere: coverage.where };
+  return { ...coverage, where: and(coverage.where, agilitasMentionWhere(filters, window))!, revision, filters, baseWhere: coverage.where };
 }
 
 export function coverageCacheSuffix(revision: string | null) {

@@ -1,5 +1,5 @@
 import {
-  Radar, LayoutDashboard, Ear, Newspaper, BarChart3, Users,
+  LayoutDashboard, Ear, Newspaper, BarChart3, Users,
   Star, Bell, FileText, Settings, MessageSquareText, GitBranch,
   Diff, PenLine, MonitorPlay, Network, History, LayoutGrid, Lightbulb,
   MessageSquareQuote, IndianRupee, Award, Trophy, FileClock, BookOpen, LineChart,
@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
-// Le destinazioni di Radar, in un posto solo.
+// Le destinazioni di Agilitas Brand Intelligence, in un posto solo.
 //
 // Le usano il menù laterale e la ricerca rapida (⌘K): due modi di arrivare
 // nello stesso posto, e nessuno dei due deve poter dimenticare una pagina.
@@ -29,7 +29,7 @@ export type NavLink = {
   label: string;
   /** Chiave di traduzione. */
   key: string;
-  icon: typeof Radar;
+  icon: typeof LayoutDashboard;
   /** Aperta ogni giorno: nel menù pesa di più. */
   primary?: boolean;
   accent?: 'reviews' | 'sport' | 'wikipedia';

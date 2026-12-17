@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { eq } from 'drizzle-orm';
 
-const dir = mkdtempSync(join(tmpdir(), 'radar-insights-'));
+const dir = mkdtempSync(join(tmpdir(), 'agilitas-insights-'));
 before(() => {
   Object.assign(process.env, { PGLITE_DIR: dir, META_ACCESS_TOKEN: 'fixture-only' });
   delete process.env.DATABASE_URL; delete process.env.DEMO_MODE;

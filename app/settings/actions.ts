@@ -154,7 +154,7 @@ export async function createProject(formData: FormData) {
  * Crea un progetto in modalità "talkwalker": le mention non si raccolgono dal
  * web né si caricano da file, si leggono dall'API Talkwalker aziendale. La
  * query booleana del progetto diventa la query Talkwalker, così il resto di
- * Radar (sentiment, trend, narrazioni, export) lavora come su ogni altro.
+ * Agilitas Brand Intelligence (sentiment, trend, narrazioni, export) lavora come su ogni altro.
  */
 function parseTalkwalkerForm(formData: FormData) {
   return {

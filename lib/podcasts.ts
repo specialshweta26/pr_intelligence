@@ -1,5 +1,5 @@
-import { getRadarScope, radarMentionWhere } from '@/lib/radar-scope-server';
-import { radarDayCount } from '@/lib/radar-scope';
+import { getAgilitasScope, agilitasMentionWhere } from '@/lib/agilitas-scope-server';
+import { agilitasDayCount } from '@/lib/agilitas-scope';
 import { and, desc, eq, gte } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { mentions } from '@/lib/db/schema';
@@ -26,15 +26,15 @@ export type ShowRow = {
 
 export async function podcastData(projectId: number, days = 90) {
   const db = await getDb();
-  const scope = await getRadarScope();
-  if (scope) days = radarDayCount(scope);
+  const scope = await getAgilitasScope();
+  if (scope) days = agilitasDayCount(scope);
   const since = new Date(Date.now() - days * 86400_000);
   const rows = await db.select({
     id: mentions.id, title: mentions.title, content: mentions.content, url: mentions.url,
     community: mentions.community, author: mentions.author, language: mentions.language,
     publishedAt: mentions.publishedAt,
   }).from(mentions)
-    .where(and(eq(mentions.projectId, projectId), eq(mentions.source, 'podcastindex'), scope ? radarMentionWhere(scope) : gte(mentions.publishedAt, since)))
+    .where(and(eq(mentions.projectId, projectId), eq(mentions.source, 'podcastindex'), scope ? agilitasMentionWhere(scope) : gte(mentions.publishedAt, since)))
     .orderBy(desc(mentions.publishedAt)).limit(2000);
 
   const shows = new Map<string, ShowRow>();

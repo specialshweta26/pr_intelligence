@@ -1,5 +1,5 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarDayCount } from '@/lib/radar-scope';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasDayCount } from '@/lib/agilitas-scope';
 import { NextResponse } from 'next/server';
 import { getCurrentProject } from '@/lib/data';
 import { collectExportData, slugify, todayStamp } from '@/lib/export-data';
@@ -28,8 +28,8 @@ export async function GET(req: Request) {
     .filter((b): b is { type: 'studio'; chartId: number } => b.type === 'studio')
     .map((b) => b.chartId));
 
-  const scope = await getRadarScope();
-  const days = scope ? radarDayCount(scope) : report.days;
+  const scope = await getAgilitasScope();
+  const days = scope ? agilitasDayCount(scope) : report.days;
   const [data, studio] = await Promise.all([
     collectExportData(project, days),
     resolveStudioBlocks(project.id, studioIds),

@@ -1,5 +1,5 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarDayCount, radarParams } from '@/lib/radar-scope';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasDayCount, agilitasParams } from '@/lib/agilitas-scope';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { getCurrentProject, listeningChannels, listeningData } from '@/lib/data';
@@ -44,12 +44,12 @@ export default async function ListeningPage({ searchParams }: {
   const t = await getT();
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
-  const [sp, global] = await Promise.all([searchParams, getRadarScope()]);
+  const [sp, global] = await Promise.all([searchParams, getAgilitasScope()]);
   const one8 = isOne8Project(project);
   const eventView = sp.coverage === 'events';
   const requestedEvent = Number(sp.event);
   const requestedDays = Number(sp.giorni);
-  const days = global ? radarDayCount(global) : Number.isFinite(requestedDays) && requestedDays > 0
+  const days = global ? agilitasDayCount(global) : Number.isFinite(requestedDays) && requestedDays > 0
     ? (eventView ? Math.min(requestedDays, 90) : requestedDays) : undefined;
   const one8Scope = !one8 || sp.coverage === 'all' || eventView ? undefined
     : sp.coverage === 'kohli' || sp.coverage === 'brand' || sp.coverage === 'unclear'
@@ -130,7 +130,7 @@ export default async function ListeningPage({ searchParams }: {
             ...(filters.q ? { q: filters.q } : {}),
             ...(filters.topic ? { topic: filters.topic } : {}),
             ...(filters.community ? { community: filters.community } : {}),
-            ...(global ? Object.fromEntries(radarParams(global)) : [1, 7, 30, 90, 180, 365].includes(days ?? 90) ? { period: days === 1 ? 'today' : `${days ?? 90}d` } : {}),
+            ...(global ? Object.fromEntries(agilitasParams(global)) : [1, 7, 30, 90, 180, 365].includes(days ?? 90) ? { period: days === 1 ? 'today' : `${days ?? 90}d` } : {}),
           })}`} className="rounded-full bg-white/5 px-3 py-1.5 text-sky-300 hover:bg-sky-500/15">Evidence explorer</Link>
           {(one8 ? [
             ['coverage', 'one8 coverage'], ['events', 'Events & launches'], ['kohli', one8LeadLabels.kohli],

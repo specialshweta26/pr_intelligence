@@ -7,7 +7,7 @@ import { cfg } from '@/lib/connector-config';
 //
 // Il piano gratuito dà 200 crediti al giorno, una ricerca ne costa uno e
 // restituisce al massimo dieci articoli; l'uso commerciale è ammesso, che è il
-// motivo per cui è questa la fonte di notizie con chiave che conviene a Radar.
+// motivo per cui è questa la fonte di notizie con chiave che conviene a Agilitas Brand Intelligence.
 // Per non bruciare la quota si fa UNA ricerca per progetto a ogni raccolta:
 // una query booleana con tutti i termini che stanno nei cento caratteri che
 // l'API accetta. Il resto dei termini ruota al giro successivo (lib/ingest).
@@ -40,7 +40,7 @@ type Response = {
   nextPage?: string;
 };
 
-/** NewsData restituisce la lingua per esteso ("italian"): Radar usa i codici. */
+/** NewsData restituisce la lingua per esteso ("italian"): Agilitas Brand Intelligence usa i codici. */
 const LANG: Record<string, string> = {
   italian: 'it', english: 'en', french: 'fr', german: 'de', spanish: 'es', portuguese: 'pt',
   dutch: 'nl', polish: 'pl', russian: 'ru', ukrainian: 'uk', arabic: 'ar', chinese: 'zh',

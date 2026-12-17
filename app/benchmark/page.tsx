@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { benchmarkData, getCurrentProject } from '@/lib/data';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { Count } from '@/components/insight-kit';
 import { searchInterestData } from '@/lib/search-interest';
 import { PageHeader, EmptyState, fmtNum } from '@/components/ui';
@@ -16,9 +16,9 @@ export default async function BenchmarkPage() {
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
   const [results, searchInterest, scope] = await Promise.all([
-    benchmarkData(project.id), searchInterestData(project.id), getRadarScope(),
+    benchmarkData(project.id), searchInterestData(project.id), getAgilitasScope(),
   ]);
-  const sources = (keywords: string[]) => radarEvidenceHref(project.id, scope, { coverage: 'all', kw: keywords.join('|'), giorni: scope ? undefined : 14 }, '/listening');
+  const sources = (keywords: string[]) => agilitasEvidenceHref(project.id, scope, { coverage: 'all', kw: keywords.join('|'), giorni: scope ? undefined : 14 }, '/listening');
   const hasSearchInterest = searchInterest.some((s) => s.points.length > 0);
 
   if (results.length === 0) {

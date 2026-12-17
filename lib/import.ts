@@ -8,7 +8,7 @@ import { mentions } from '@/lib/db/schema';
 // ---------------------------------------------------------------------------
 // Ingestion di file (Excel / CSV) per i progetti in modalità "upload".
 // Le righe del foglio vengono mappate sui campi di una `mention`, così tutto il
-// motore di analisi di Radar (sentiment, emozioni, topic, insight, export) le
+// motore di analisi di Agilitas Brand Intelligence (sentiment, emozioni, topic, insight, export) le
 // tratta esattamente come le mention raccolte dallo scraping.
 // ---------------------------------------------------------------------------
 
@@ -41,7 +41,7 @@ export type SheetInfo = {
   twoRowHeader: boolean;
 };
 
-/** Mappa: campo di Radar → nome colonna del file ('' = non mappato). */
+/** Mappa: campo di Agilitas Brand Intelligence → nome colonna del file ('' = non mappato). */
 export type ColumnMap = {
   content: string;                 // OBBLIGATORIO: il testo da analizzare
   title?: string;
@@ -70,7 +70,7 @@ export type ColumnMap = {
   /** Engagement già aggregato: usato solo se mancano le colonne separate. */
   engagement?: string;
   /**
-   * Le colonne che non sono un campo di Radar ma che vanno conservate lo
+   * Le colonne che non sono un campo di Agilitas Brand Intelligence ma che vanno conservate lo
    * stesso: nome della colonna → etichetta con cui compariranno.
    *
    * Senza questo, un database editoriale perde PILLAR, RUBRICA, CAMPAGNA e
@@ -223,7 +223,7 @@ const isBlank = (v: unknown) => v == null || String(v).trim() === '';
  * FORMATTATE: su database veri gonfiano fino a 27 volte (un foglio che dichiara
  * 998 righe ne ha 36). Fidarsene significa importare migliaia di righe fantasma
  * e, peggio, falsare la percentuale di riempimento delle colonne — che è il
- * criterio con cui Radar riconosce che cosa contiene ciascuna colonna.
+ * criterio con cui Agilitas Brand Intelligence riconosce che cosa contiene ciascuna colonna.
  */
 function grid(ws: ExcelJS.Worksheet, issues?: SheetIssues, maxRows = 200_000): unknown[][] {
   const out: unknown[][] = [];

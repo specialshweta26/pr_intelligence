@@ -144,7 +144,7 @@ export async function seedDemo(db: DB) {
     const engagementScore = likes + 2 * comments + 3 * shares + (views ?? 0) / 200;
     const topics = [topic, ...(rnd() < 0.5 ? [pick(TOPICS)] : [])].filter((v, k, a) => a.indexOf(v) === k);
     const relevance = Math.max(1, Math.min(5, Math.round(3 + (rnd() - 0.4) * 3)));
-    // Emozione plausibile coerente col sentiment (per popolare la Emotion Radar)
+    // Emozione plausibile coerente col sentiment (per popolare il grafico delle emozioni)
     const emotion = sentiment === 'positive'
       ? pick(['joy', 'joy', 'trust', 'surprise'])
       : sentiment === 'negative'

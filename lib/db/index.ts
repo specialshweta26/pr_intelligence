@@ -8,17 +8,17 @@ import * as schema from './schema';
 // transport changes (a Postgres server when DATABASE_URL is set, else PGlite).
 export type DB = PgliteDatabase<typeof schema>;
 
-const g = globalThis as unknown as { __socialRadarDb?: Promise<DB> };
+const g = globalThis as unknown as { __socialAgilitasDb?: Promise<DB> };
 
 export function getDb(): Promise<DB> {
-  if (!g.__socialRadarDb) {
-    g.__socialRadarDb = init().catch((e) => {
+  if (!g.__socialAgilitasDb) {
+    g.__socialAgilitasDb = init().catch((e) => {
       // Non lasciare in cache una promise fallita: il prossimo tentativo riparte da zero.
-      g.__socialRadarDb = undefined;
+      g.__socialAgilitasDb = undefined;
       throw e;
     });
   }
-  return g.__socialRadarDb;
+  return g.__socialAgilitasDb;
 }
 
 async function init(): Promise<DB> {
@@ -46,7 +46,7 @@ async function init(): Promise<DB> {
     const { seedDemo } = await import('./demo-seed');
     await seedDemo(db);
   } else {
-    if (!process.env.RADAR_ORGANIZATION_NAME?.trim()) await seed(db);
+    if (!process.env.AGILITAS_ORGANIZATION_NAME?.trim()) await seed(db);
     await seedUsers(db);
   }
   return db;

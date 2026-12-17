@@ -1,4 +1,4 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { loadProjectCoverage } from '@/lib/one8-coverage';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
@@ -11,7 +11,7 @@ import type { StudioRendered } from '@/lib/report-pdf';
 // ---------------------------------------------------------------------------
 // Studio Graph: costruire un grafico scegliendo i campi.
 //
-// Radar ha due tipi di dato con forme diverse — le MENTION (righe con un testo
+// Agilitas Brand Intelligence ha due tipi di dato con forme diverse — le MENTION (righe con un testo
 // e delle metriche) e le MISURE (serie chi/che cosa/quando/quanto). Qui
 // vengono presentate come un unico catalogo di campi, divisi in DIMENSIONI
 // (come tagliare) e MISURE (che cosa contare), così la scelta si fa nel
@@ -255,7 +255,7 @@ export function specWarnings(spec: StudioSpec, result: { series: string[]; rows:
 /** Esegue la specifica e restituisce righe pronte per il grafico. */
 export async function runStudio(projectId: number, spec: StudioSpec): Promise<StudioResult> {
   const db = await getDb();
-  const filters = await getRadarScope();
+  const filters = await getAgilitasScope();
   const scope = spec.source === 'mentions' ? (await loadProjectCoverage(projectId)).where
     : sql`project_id = ${projectId}${filters?.source ? sql` and lower(coalesce(dims->>'source', dims->>'platform', dims->>'piattaforma', '')) = ${filters.source}` : sql``}`;
   const table = spec.source === 'mentions' ? sql`mentions` : sql`metric_points`;

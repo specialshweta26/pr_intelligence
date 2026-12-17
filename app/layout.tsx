@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import { portfolioProjects } from '@/lib/portfolio';
-import { RadarFilters } from '@/components/radar-filters';
+import { AgilitasFilters } from '@/components/agilitas-filters';
 import { getDb } from '@/lib/db';
 import { mentions } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
@@ -72,7 +72,7 @@ export default async function RootLayout({
           <div className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-10 lg:py-6">
             <div className="mx-auto max-w-[1250px]">
               <div className="mb-5 flex items-start gap-2">
-                <RadarFilters brands={projects.filter(({ id }) => id === current?.id || !hiddenBrands.has(id)).map(({ id, name, marketMode }) => ({ id, name, marketMode }))} currentId={current?.id ?? null} sources={projectSources.map(({ source }) => source)} />
+                <AgilitasFilters brands={projects.filter(({ id }) => id === current?.id || !hiddenBrands.has(id)).map(({ id, name, marketMode }) => ({ id, name, marketMode }))} currentId={current?.id ?? null} sources={projectSources.map(({ source }) => source)} />
                 <ExportBar />
               </div>
               <NavigationNudge />

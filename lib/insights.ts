@@ -1,5 +1,5 @@
-import { radarDayCount } from '@/lib/radar-scope';
-import { getRadarScope, radarMentionWhere } from '@/lib/radar-scope-server';
+import { agilitasDayCount } from '@/lib/agilitas-scope';
+import { getAgilitasScope, agilitasMentionWhere } from '@/lib/agilitas-scope-server';
 import { coverageCacheSuffix, loadProjectCoverage } from '@/lib/one8-coverage';
 import { eq, sql } from 'drizzle-orm';
 import { getDb, getMeta, setMeta } from '@/lib/db';
@@ -632,14 +632,14 @@ export type SovSeries = { entities: string[]; keywords: Record<string, string[]>
 
 export async function sovOverTime(projectId: number, days = 30): Promise<SovSeries> {
   const db = await getDb();
-  const filters = await getRadarScope();
+  const filters = await getAgilitasScope();
   const since = filters?.from ?? new Date(Date.now() - days * 86400_000).toISOString();
   const entities = await db.select().from(benchmarkEntities).where(eq(benchmarkEntities.projectId, projectId));
   if (entities.length === 0) return { entities: [], keywords: {}, days: [] };
 
   // Griglia giorni completa (anche i giorni a zero) per uno streamgraph continuo.
   const grid: string[] = [];
-  for (let i = 0; i < (filters ? radarDayCount(filters) : days); i++) {
+  for (let i = 0; i < (filters ? agilitasDayCount(filters) : days); i++) {
     grid.push(new Date((filters ? Date.parse(filters.start) : Date.now() - (days - 1) * 86400_000) + i * 86400_000).toISOString().slice(0, 10));
   }
   const byDay = new Map<string, Record<string, number>>();
@@ -650,7 +650,7 @@ export async function sovOverTime(projectId: number, days = 30): Promise<SovSeri
     const rows = (await db.execute(sql`
       SELECT to_char(published_at AT TIME ZONE ${filters ? 'Asia/Kolkata' : TZ}, 'YYYY-MM-DD') AS day, count(*) AS n
       FROM mentions
-      WHERE project_id = ${projectId} AND published_at >= ${since}::timestamptz${filters ? sql` AND ${radarMentionWhere(filters)}` : sql``}${kwFilter(kws)}
+      WHERE project_id = ${projectId} AND published_at >= ${since}::timestamptz${filters ? sql` AND ${agilitasMentionWhere(filters)}` : sql``}${kwFilter(kws)}
       GROUP BY day
     `)).rows as { day: string; n: number }[];
     const m = new Map(rows.map((r) => [r.day, Number(r.n)]));
@@ -812,7 +812,7 @@ export async function healthFor(projectId: number, days = 14, keywords?: string[
   const until = filters ? Date.parse(filters.to) : Date.now();
   const since = filters?.from ?? new Date(until - days * 86400_000).toISOString();
   const mid = new Date((until + Date.parse(since)) / 2).toISOString();
-  const scope = keywords?.length ? sql`project_id = ${projectId}${filters ? sql` AND ${radarMentionWhere(filters)}` : sql``}` : coverage.where;
+  const scope = keywords?.length ? sql`project_id = ${projectId}${filters ? sql` AND ${agilitasMentionWhere(filters)}` : sql``}` : coverage.where;
   const kw = kwFilter(keywords);
 
   const [agg] = (await db.execute(sql`
@@ -916,7 +916,7 @@ export async function brandHealthReport(projectId: number, days = 14): Promise<H
 
 
 // ---------------------------------------------------------------------------
-// 2b. Emotion radar (distribuzione delle emozioni dominanti)
+// 2b. Emotion chart (distribuzione delle emozioni dominanti)
 // ---------------------------------------------------------------------------
 const EMOTION_ORDER = ['joy', 'trust', 'fear', 'anger', 'sadness', 'surprise'] as const;
 export type EmotionSlice = { emotion: string; value: number; share: number };

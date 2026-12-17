@@ -1,4 +1,4 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { NextResponse } from 'next/server';
 import { getCurrentProject } from '@/lib/data';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
@@ -9,7 +9,7 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 // Dal mensile in su viene generata una tesi nuova: è la chiamata più pesante
-// che fa Radar, e va tenuta sotto il limite della piattaforma.
+// che fa Agilitas Brand Intelligence, e va tenuta sotto il limite della piattaforma.
 export const maxDuration = 300;
 
 async function ctx() {
@@ -22,7 +22,7 @@ async function ctx() {
 export async function GET() {
   const c = await ctx();
   if ('error' in c) return NextResponse.json({ error: c.error }, { status: 400 });
-  return NextResponse.json({ editions: await listEditions(c.project.id, 40, await getRadarScope()) });
+  return NextResponse.json({ editions: await listEditions(c.project.id, 40, await getAgilitasScope()) });
 }
 
 /** Genera un'edizione e la archivia. */
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   if (!isCadence(body.cadence)) return NextResponse.json({ error: 'Invalid frequency' }, { status: 400 });
 
   try {
-    const built = await buildPeriodicReport(c.project, body.cadence, await getRadarScope());
+    const built = await buildPeriodicReport(c.project, body.cadence, await getAgilitasScope());
     const id = await saveEdition(c.project.id, body.cadence, built);
     return NextResponse.json({ id, provenance: built.provenance, pages: built.pages.length });
   } catch (e) {

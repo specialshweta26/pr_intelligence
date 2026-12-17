@@ -1,4 +1,4 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { getDb, getMeta, setMeta } from '@/lib/db';
 import { factChecks, mentions, projects, type Circulation, type FactReview } from '@/lib/db/schema';
@@ -12,11 +12,11 @@ import { cfg } from '@/lib/connector-config';
 // listening mette in fila è il passo dopo: una bufala smentita a marzo che a
 // settembre gira ancora, e magari cresce. Qui i due pezzi si incontrano — la
 // verifica viene da Google Fact Check Tools (ClaimReview, lo standard usato da
-// oltre cento testate), la circolazione dalle menzioni di Radar.
+// oltre cento testate), la circolazione dalle menzioni di Agilitas Brand Intelligence.
 //
 // Niente modello: i verdetti si leggono dalle parole dei fact-checker e le
 // affermazioni si ritrovano nelle menzioni per parole, non per significato.
-// È meno potente di una ricerca semantica e molto più onesto: quando Radar
+// È meno potente di una ricerca semantica e molto più onesto: quando Agilitas Brand Intelligence
 // dice "circola ancora" può mostrare le menzioni che lo provano.
 // ---------------------------------------------------------------------------
 
@@ -318,7 +318,7 @@ export type FactCheckRow = typeof factChecks.$inferSelect & { signal: Signal };
 
 export async function factCheckData(projectId: number) {
   const db = await getDb();
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   const rows = await db.select().from(factChecks).where(and(eq(factChecks.projectId, projectId), scope ? sql`exists (
     select 1 from jsonb_array_elements(${factChecks.reviews}) as review
     where left(review->>'reviewDate', 10) between ${scope.start} and ${scope.end}

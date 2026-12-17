@@ -8,7 +8,7 @@ import { compilePlan, queriesMatching, validatePlan, type QueryPlan } from '@/li
 //
 // "Aurora Mobility", i suoi competitor, le testate di fact-checking e le
 // trasmissioni sono inventati: la demo pubblica e le schermate del README
-// mostrano come funziona Radar senza mettere in pagina aziende o persone vere.
+// mostrano come funziona Agilitas Brand Intelligence senza mettere in pagina aziende o persone vere.
 // Come il resto della demo, niente chiamate AI: il piano è quello che il
 // costruttore di query produce per la richiesta scritta qui sotto.
 // ---------------------------------------------------------------------------

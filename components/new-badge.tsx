@@ -16,7 +16,7 @@ import { Sparkles } from 'lucide-react';
 // farla viaggiare fino al server.
 // ---------------------------------------------------------------------------
 
-const KEY = 'radar:seen:';
+const KEY = 'agilitas:seen:';
 
 /**
  * Vero se questo riquadro ha dati più recenti dell'ultima volta che lo hai

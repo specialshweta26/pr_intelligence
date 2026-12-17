@@ -7,7 +7,7 @@ import { coverageCacheSuffix, loadProjectCoverage } from '@/lib/one8-coverage';
 export type Trend = typeof trends.$inferSelect;
 
 /**
- * Radar predittivo: temi la cui velocità nelle ultime 24h è anomala rispetto
+ * Analisi predittiva: temi la cui velocità nelle ultime 24h è anomala rispetto
  * alla media giornaliera dei 4 giorni precedenti. Solo SQL (costo zero);
  * le spiegazioni AI si aggiungono con explainTrends nel giro giornaliero.
  */
@@ -44,7 +44,7 @@ export async function computeTrends(projectId: number): Promise<number> {
     .sort((a, b) => b.score - a.score)
     .slice(0, 6);
 
-  // Il radar mostra sempre la fotografia più recente: si rigenera a ogni giro
+  // La pagina mostra sempre la fotografia più recente: si rigenera a ogni giro
   await db.delete(trends).where(eq(trends.projectId, projectId));
   if (emerging.length === 0) return 0;
   await db.insert(trends).values(emerging.map((e) => ({ projectId, createdAt: coverageStartedAt, ...e })));
@@ -72,7 +72,7 @@ export async function explainTrends(projectId: number): Promise<number> {
       ))
       .orderBy(desc(mentions.engagementScore)).limit(8);
     const text = await callClaude(
-      MODELS.haiku, 'trend_radar',
+      MODELS.haiku, 'trend_topics',
       'You are a media analyst. Explain in ONE sentence in English (max 30 words) why this topic is growing right now, based on the provided content. Respond only with the sentence.',
       `Growing topic: "${t.topic}" (${t.n24} mentions in 24h, baseline ${t.baseline.toFixed(1)}/day)\n\nContent:\n${sample.map((s) => `- ${(s.title ?? s.content).slice(0, 150)}`).join('\n')}`,
       150, true,

@@ -309,10 +309,10 @@ export function describeQuery(plan: QueryPlan, q: QueryDef, lang: 'it' | 'en' = 
   return `Trova quello che parla di ${list(names, 'e')}${excluded.length ? `, lasciando fuori ${list(excluded, 'e')}` : ''}.`;
 }
 
-// --- Dal piano ai campi che il resto di Radar già usa ---------------------------------
+// --- Dal piano ai campi che il resto di Agilitas Brand Intelligence già usa ---------------------------------
 
 /**
- * I campi "vecchi" derivati dal piano: tutto il resto di Radar (trend,
+ * I campi "vecchi" derivati dal piano: tutto il resto di Agilitas Brand Intelligence (trend,
  * rilevanza, verifiche, Benchmark) continua a leggere quelli, e deve
  * continuare a funzionare senza sapere che esiste un piano.
  */

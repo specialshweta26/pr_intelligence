@@ -5,7 +5,7 @@ import { cleanHeadline } from '@/lib/headline';
 import type { BrandPulseRow } from '@/lib/intelligence-query';
 import { intelligenceScope } from '@/lib/intelligence-scope';
 import { netSentiment, rank } from '@/lib/portfolio';
-import { carriedScope, usesDefaultPeriod } from '@/lib/radar-scope';
+import { carriedScope, usesDefaultPeriod } from '@/lib/agilitas-scope';
 import { themeOf, themes } from '@/lib/themes';
 import { trendPoints } from '@/lib/trend';
 

@@ -36,7 +36,7 @@ body {
   to { opacity: 1; transform: none; }
 }
 @keyframes tvprogress { from { width: 0%; } to { width: 100%; } }
-@keyframes radarsweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes trendsweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .tv-slide { animation: tvfade 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .tv-stagger > * { animation: tvfade 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .tv-stagger > *:nth-child(1) { animation-delay: 0.05s; }
@@ -77,7 +77,7 @@ body {
   animation: tvshine 4.5s ease-in-out infinite;
 }
 
-/* Blip del radar */
+/* Blip dello schermo dei trend */
 @keyframes tvblip {
   0% { r: 5; opacity: 1; }
   70% { r: 22; opacity: 0; }

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Provider-agnostic AI engine. Radar can run on Anthropic (Claude), OpenAI,
+// Provider-agnostic AI engine. Agilitas Brand Intelligence can run on Anthropic (Claude), OpenAI,
 // xAI (Grok) or Azure OpenAI (Microsoft Foundry) — the last one for companies
 // that require corporate data to stay inside a Microsoft tenant: the admin
 // picks the engine and enters its key in Settings →

@@ -239,7 +239,7 @@ export async function getBrandPulse(context: IntelligenceContext) {
   return result.rows as BrandPulseRow[];
 }
 
-/** True when Radar was already collecting for this brand at the start of the comparison period. */
+/** True when Agilitas Brand Intelligence was already collecting for this brand at the start of the comparison period. */
 export async function hasBaseline({ project, scope }: IntelligenceContext) {
   const db = await getDb();
   const [row] = await db.select({ first: sql<string | null>`min(${mentions.fetchedAt})` }).from(mentions)

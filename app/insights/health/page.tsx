@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getCurrentProject } from '@/lib/data';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { Count } from '@/components/insight-kit';
 import { brandHealthReport } from '@/lib/insights';
 import { PageHeader, EmptyState, InfoTip } from '@/components/ui';
@@ -14,8 +14,8 @@ export default async function HealthInsightPage() {
   const t = await getT();
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
-  const [{ theme, brand, compare }, scope] = await Promise.all([brandHealthReport(project.id, 14), getRadarScope()]);
-  const sources = radarEvidenceHref(project.id, scope, { giorni: scope ? undefined : 14 }, '/listening');
+  const [{ theme, brand, compare }, scope] = await Promise.all([brandHealthReport(project.id, 14), getAgilitasScope()]);
+  const sources = agilitasEvidenceHref(project.id, scope, { giorni: scope ? undefined : 14 }, '/listening');
 
   if (theme.total === 0) {
     return (

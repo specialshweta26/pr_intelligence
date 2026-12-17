@@ -1,4 +1,4 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { clinicalTrials, mentions, projects, type TrialNews } from '@/lib/db/schema';
@@ -371,7 +371,7 @@ export type InterventionRow = {
 export async function trialsData(projectId: number) {
   const db = await getDb();
   const [project] = await db.select({ terms: projects.evidenceTerms }).from(projects).where(eq(projects.id, projectId));
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   const rows = await db.select().from(clinicalTrials).where(and(eq(clinicalTrials.projectId, projectId),
     scope ? sql`${clinicalTrials.lastUpdate} between ${scope.start} and ${scope.end}` : undefined,
     scope?.source && scope.source !== 'clinicaltrials' ? sql`false` : undefined))

@@ -1,4 +1,4 @@
-import { getRadarScope, radarNativeWhere } from '@/lib/radar-scope-server';
+import { getAgilitasScope, agilitasNativeWhere } from '@/lib/agilitas-scope-server';
 import { loadProjectCoverage } from '@/lib/one8-coverage';
 import { and, eq, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
@@ -13,10 +13,10 @@ import { mentions, metricPoints } from '@/lib/db/schema';
 // ---------------------------------------------------------------------------
 
 export async function metricScope(projectId: number) {
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   return and(
     eq(metricPoints.projectId, projectId),
-    radarNativeWhere(metricPoints.date, scope),
+    agilitasNativeWhere(metricPoints.date, scope),
     scope?.source ? sql`lower(coalesce(${metricPoints.dims}->>'source', ${metricPoints.dims}->>'platform', ${metricPoints.dims}->>'piattaforma', '')) = ${scope.source}` : undefined,
   )!;
 }

@@ -9,7 +9,7 @@ type Project = typeof projects.$inferSelect;
 
 export const brandInput = {
   brand: z.string().max(200).optional().describe('Brand name, e.g. "Hoka" or "one8". Use this or project_id'),
-  project_id: z.number().int().optional().describe('Project id from radar_projects'),
+  project_id: z.number().int().optional().describe('Project id from agilitas_projects'),
 };
 
 /** Every project, with those left out of All brands marked. An MCP call has no signed-in user: the token stands for an admin. */

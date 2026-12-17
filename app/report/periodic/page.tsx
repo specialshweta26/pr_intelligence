@@ -1,5 +1,5 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
-import { radarParams } from '@/lib/radar-scope';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { agilitasParams } from '@/lib/agilitas-scope';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
 import { getCurrentProject } from '@/lib/data';
 import { PageHeader, EmptyState } from '@/components/ui';
@@ -14,7 +14,7 @@ export default async function PeriodicReportPage() {
   const project = await getCurrentProject();
   if (!project) return <EmptyState message="Select a project first." />;
 
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   return (
     <>
       <PageHeader
@@ -23,7 +23,7 @@ export default async function PeriodicReportPage() {
         info="Short cadences REUSE the current Point of View rather than rewriting it: a thesis that holds for a week is realistic, and regenerating one per cadence per project would be the app's largest single cost. From monthly upwards a fresh thesis is written on that period's window. Either way the document always states where the thesis comes from — when it was written, on which window, on how many mentions, and whether it was reused. An issue is frozen once generated: the thesis is stored with it, so reopening a July issue in December still shows July's reading, not today's."
       />
       <ReportTabs />
-      <PeriodicReports key={project.id} projectId={project.id} scopeQuery={scope ? radarParams(scope).toString() : undefined} />
+      <PeriodicReports key={project.id} projectId={project.id} scopeQuery={scope ? agilitasParams(scope).toString() : undefined} />
     </>
   );
 }

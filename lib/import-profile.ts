@@ -1,7 +1,7 @@
 import { MODELS, callClaude } from '@/lib/claude';
 
 /**
- * Campi di Radar in cui una colonna di un file di listening può finire.
+ * Campi di Agilitas Brand Intelligence in cui una colonna di un file di listening può finire.
  * L'elenco è molto più ampio dei 7 campi mappati storicamente: gli export dei
  * tool di listening portano già lingua, sentiment, reach e il dettaglio
  * dell'engagement, e buttarli via significava rianalizzare (a pagamento) dati
@@ -389,7 +389,7 @@ export async function buildProposal(
 }
 
 // ---------------------------------------------------------------------------
-// Le colonne che non sono un campo di Radar — ma che non vanno perse.
+// Le colonne che non sono un campo di Agilitas Brand Intelligence — ma che non vanno perse.
 //
 // Un database editoriale porta PILLAR, RUBRICA, CAMPAGNA, TEMA, CAT.
 // TRASVERSALE: dimensioni con cui quel lavoro viene letto e giudicato.

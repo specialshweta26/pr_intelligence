@@ -1,4 +1,4 @@
-import { getRadarScope, radarMentionWhere } from '@/lib/radar-scope-server';
+import { getAgilitasScope, agilitasMentionWhere } from '@/lib/agilitas-scope-server';
 import { and, eq, gte, lt, notInArray, or, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { benchmarkEntities, coverageReviews, mentions, type projects } from '@/lib/db/schema';
@@ -56,7 +56,7 @@ function sentimentOf(value: string | null): 'positive' | 'negative' | 'neutral' 
 
 export async function prIntelligence(project: typeof projects.$inferSelect, days: 7 | 30 | 45, country?: string, now = new Date()) {
   const db = await getDb();
-  const filters = await getRadarScope();
+  const filters = await getAgilitasScope();
   const scope = projectCoverage(project, filters?.market);
   const until = filters ? new Date(filters.to) : now;
   const since = filters ? new Date(filters.from) : new Date(now.getTime() - days * DAY);
@@ -81,7 +81,7 @@ export async function prIntelligence(project: typeof projects.$inferSelect, days
   )!;
   const competitorFlags = competitorMatches.length ? sql`jsonb_build_array(${sql.join(competitorMatches, sql`, `)})` : sql`'[]'::jsonb`;
   const base = and(eq(mentions.projectId, project.id), eq(mentions.kind, 'article'), notInArray(mentions.source, nonEditorialSources),
-    gte(mentions.publishedAt, previousSince), lt(mentions.publishedAt, until), radarMentionWhere(filters, 'source'),
+    gte(mentions.publishedAt, previousSince), lt(mentions.publishedAt, until), agilitasMentionWhere(filters, 'source'),
     // Competitors are read in the same market as the brand, so the share of voice compares like with like.
     mentionMarketWhere(project, filters?.market));
   const rows = await db.select({

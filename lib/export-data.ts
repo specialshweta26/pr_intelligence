@@ -1,5 +1,5 @@
-import { getRadarScope, radarMentionWhere } from '@/lib/radar-scope-server';
-import { radarDayCount } from '@/lib/radar-scope';
+import { getAgilitasScope, agilitasMentionWhere } from '@/lib/agilitas-scope-server';
+import { agilitasDayCount } from '@/lib/agilitas-scope';
 import { and, desc, gte } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { mentions } from '@/lib/db/schema';
@@ -54,8 +54,8 @@ export function parseStudioIds(url: URL): number[] {
 /** Tutti i dati del progetto che finiscono negli export (Excel, Word, PPT, PDF). */
 export async function collectExportData(project: Project, days = 30) {
   const db = await getDb();
-  const filters = await getRadarScope();
-  if (filters) days = radarDayCount(filters);
+  const filters = await getAgilitasScope();
+  if (filters) days = agilitasDayCount(filters);
   const since = new Date(Date.now() - days * 86400_000);
   const { where: scope, updatedAt } = projectCoverage(project, filters?.market);
 
@@ -79,7 +79,7 @@ export async function collectExportData(project: Project, days = 30) {
     crisisAnatomy(project.id, 14),
     authorPyramid(project.id, 14),
     db.select().from(mentions)
-      .where(and(scope, filters ? radarMentionWhere(filters) : gte(mentions.publishedAt, since)))
+      .where(and(scope, filters ? agilitasMentionWhere(filters) : gte(mentions.publishedAt, since)))
       .orderBy(desc(mentions.publishedAt))
       .limit(3000),
   ]);

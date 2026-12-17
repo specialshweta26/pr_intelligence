@@ -1,6 +1,6 @@
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import Link from 'next/link';
-import { topicPostsHref } from '@/lib/radar-evidence';
+import { topicPostsHref } from '@/lib/agilitas-evidence';
 import { getCurrentProject } from '@/lib/data';
 import { topicSentimentMap } from '@/lib/insights';
 import { PageHeader, EmptyState } from '@/components/ui';
@@ -13,7 +13,7 @@ export default async function TopicsInsightPage() {
   const t = await getT();
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
-  const scope = await getRadarScope();
+  const scope = await getAgilitasScope();
   const data = await topicSentimentMap(project.id, 14);
 
   return (

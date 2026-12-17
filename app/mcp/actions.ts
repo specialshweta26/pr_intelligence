@@ -15,7 +15,7 @@ import { saveConnectorCredentials } from '@/lib/connector-credentials';
 export async function generateMcpTokenAction(): Promise<{ token?: string; error?: string }> {
   if (!isAdmin(await getCurrentUser())) return { error: 'Only an administrator can generate the token.' };
   const token = `rdr_${randomBytes(32).toString('base64url')}`;
-  await saveConnectorCredentials('mcp', { RADAR_MCP_TOKEN: token });
+  await saveConnectorCredentials('mcp', { AGILITAS_MCP_TOKEN: token });
   revalidatePath('/mcp');
   return { token };
 }

@@ -147,7 +147,7 @@ test('la vecchia query diventa un piano senza perdere niente', () => {
   assert.equal(p.origin, 'legacy');
 });
 
-test('i campi che il resto di Radar legge si ricavano dal piano', () => {
+test('i campi che il resto di Agilitas Brand Intelligence legge si ricavano dal piano', () => {
   const l = legacyFields(plan);
   assert.ok(l.keywords.includes('Ferrari') && l.keywords.includes('sciopero') && l.keywords.includes('Lamborghini'));
   assert.deepEqual(l.excludeTerms, ['Enzo Ferrari film', 'Ferrari pasticceria']);

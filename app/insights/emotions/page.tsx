@@ -1,11 +1,11 @@
 import { getCurrentProject } from '@/lib/data';
-import { radarEvidenceHref } from '@/lib/radar-evidence';
-import { getRadarScope } from '@/lib/radar-scope-server';
+import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { Count } from '@/components/insight-kit';
 import { emotionDistribution } from '@/lib/insights';
 import { PageHeader, EmptyState } from '@/components/ui';
 import { getT } from '@/lib/i18n';
-import { EmotionRadar } from '@/components/insight-charts';
+import { EmotionChart } from '@/components/insight-charts';
 
 export const metadata = { title: 'Emotion profile' };
 
@@ -17,8 +17,8 @@ export default async function EmotionsInsightPage() {
   const t = await getT();
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
-  const [data, scope] = await Promise.all([emotionDistribution(project.id, 30), getRadarScope()]);
-  const sources = (emotion: string) => radarEvidenceHref(project.id, scope, { emotion, giorni: scope ? undefined : 30 }, '/listening');
+  const [data, scope] = await Promise.all([emotionDistribution(project.id, 30), getAgilitasScope()]);
+  const sources = (emotion: string) => agilitasEvidenceHref(project.id, scope, { emotion, giorni: scope ? undefined : 30 }, '/listening');
   const top = [...data].sort((a, b) => b.value - a.value)[0];
 
   return (
@@ -33,7 +33,7 @@ export default async function EmotionsInsightPage() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
           <section className="panel px-4 py-5">
-            <EmotionRadar data={data} />
+            <EmotionChart data={data} />
           </section>
           <section className="panel px-5 py-4">
             <h2 className="mb-3 text-sm font-semibold text-slate-300">Breakdown</h2>
