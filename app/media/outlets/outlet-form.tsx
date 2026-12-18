@@ -9,7 +9,7 @@ import { saveOutlets } from './actions';
 export type OutletRow = {
   key: string; name: string; tier: string; category: string; audience: string; audienceSource: string;
   pagesPerVisit: string; indiaShare: string; bounceRate: string; visitDuration: string; uniqueVisitors: string;
-  /** Potential reach of one article, and how it was worked out. */ views: string;
+  /** Potential reach of one article, and how it was worked out. */ views: string; detail: string;
   coverage: { brand: string; count: number; href: string }[];
 };
 const fields = ['tier', 'category', 'audience', 'audienceSource', 'pagesPerVisit', 'bounceRate', 'visitDuration', 'uniqueVisitors', 'indiaShare'] as const;
@@ -69,12 +69,12 @@ export function OutletForm({ rows, editable }: { rows: OutletRow[]; editable: bo
             {outletCategories.map((category) => <option key={category}>{category}</option>)}</select></td>
           <td className="px-2"><input aria-label={`Monthly audience of ${row.name}`} inputMode="numeric" maxLength={16} {...control('audience')} /></td>
           <td className="px-2"><input aria-label={`Source of the audience of ${row.name}`} placeholder={value('audience') ? 'Where is it from?' : ''} maxLength={200} {...control('audienceSource')} /></td>
-          <td className="px-2"><input aria-label={`Pages per visit on ${row.name}`} inputMode="decimal" placeholder="2" maxLength={6} {...control('pagesPerVisit')} /></td>
+          <td className="px-2"><input aria-label={`Pages per visit on ${row.name}`} inputMode="decimal" maxLength={6} {...control("pagesPerVisit")} /></td>
           <td className="px-2"><input aria-label={`Bounce rate of ${row.name}, in percent`} inputMode="decimal" maxLength={6} {...control('bounceRate')} /></td>
           <td className="px-2"><input aria-label={`Average visit duration on ${row.name}`} placeholder="00:04:12" maxLength={8} {...control('visitDuration')} /></td>
           <td className="px-2"><input aria-label={`Measured unique monthly visitors of ${row.name}`} placeholder="Visits ÷ 3.7–5.4" maxLength={16} {...control('uniqueVisitors')} /></td>
           <td className="px-2"><input aria-label={`Share of ${row.name} visits from India, in percent`} inputMode="decimal" placeholder="100" maxLength={6} {...control('indiaShare')} /></td>
-          <td className="pl-2 text-xs text-slate-300">{row.views}</td>
+          <td className="pl-2 text-xs text-slate-300" title={row.detail || undefined}>{row.views}</td>
         </tr>;
       })}</tbody>
     </table>

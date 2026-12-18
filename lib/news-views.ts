@@ -60,3 +60,21 @@ export function readDuration(text: string): number | null {
 
 export const showDuration = (seconds: number) =>
   [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((n) => String(n).padStart(2, '0')).join(':');
+
+/**
+ * What an outlet's traffic figures mean, worked out step by step. Only the unique visitors feed earned media
+ * value; the rest is context. A bounce is a one-page visit, so each bounced visit is one pageview.
+ */
+export function trafficBreakdown({ audience, pagesPerVisit, bounceRate, uniqueVisitors }: { audience: number | null; pagesPerVisit: number | null; bounceRate: number | null; uniqueVisitors: number | null }) {
+  if (!audience) return null;
+  const pageviews = pagesPerVisit ? audience * pagesPerVisit : null;
+  const bounced = bounceRate !== null ? audience * bounceRate / 100 : null;
+  const engaged = bounced !== null ? audience - bounced : null;
+  const engagedPageviews = pageviews !== null && bounced !== null ? pageviews - bounced : null;
+  return {
+    visits: audience, pageviews, bounced, engaged, engagedPageviews,
+    pagesPerEngagedVisit: engagedPageviews !== null && engaged ? engagedPageviews / engaged : null,
+    visitors: uniqueVisitors ? { low: uniqueVisitors, high: uniqueVisitors, measured: true }
+      : { low: audience / VISITS_PER_VISITOR.low, high: audience / VISITS_PER_VISITOR.high, measured: false },
+  };
+}
