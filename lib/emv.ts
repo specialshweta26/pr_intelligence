@@ -4,6 +4,7 @@ import { getDb } from '@/lib/db';
 import { adAccounts, adDays, ads, projects } from '@/lib/db/schema';
 import { getOwnedInstagramAccounts, getOwnedInstagramSnapshot, type OwnedInstagramSnapshot } from '@/lib/owned-instagram';
 import { NEWS_SOURCES } from '@/lib/connectors';
+import { coverageDuplicates, isNewsWrapper } from '@/lib/brand-events';
 import { FLAT_NEWS_VIEWS, newsReachTable, outletKey, VISITS_PER_VISITOR, type NewsBasis } from '@/lib/news-views';
 import { outletMatcher } from '@/lib/outlet-match';
 import { outletList } from '@/lib/outlets';
@@ -68,6 +69,8 @@ export type InstagramValue = ViewRate & {
 export type NewsViews = Record<NewsBasis, { articles: number; low: number; high: number }> & { tiers: { tier: number; low: number; high: number }[] };
 export type EmvReport = {
   news: NewsViews;
+  /** Copies of an article already counted, found by another news source. They are left out. */
+  duplicateCopies: number;
   /** The dates chosen at the top of Agilitas Brand Intelligence, or null for the default number of days. */
   period: { start: string; end: string } | null;
   days: number;
@@ -164,10 +167,23 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
   const [{ where: scope, filters }, social, instagram] = await Promise.all([loadProjectCoverage(projectId), socialCpm(), ownInstagram(projectId)]);
   const since = filters?.from ?? new Date(Date.now() - days * 86400_000).toISOString();
   const newsList = sql.join(NEWS_SOURCES.map((s) => sql`${s}`), sql`, `);
-  const [articles, outlets] = await Promise.all([db.execute(sql`
-    SELECT id, source, author, community, url FROM mentions
-    WHERE ${scope} AND published_at >= ${since}::timestamptz AND source IN (${newsList}) AND NOT coalesce(reach > 0, false)
+  const [newsRows, outlets] = await Promise.all([db.execute(sql`
+    SELECT id, kind, community, published_at, title, content, author, source, url, external_id, reach, sentiment FROM mentions
+    WHERE ${scope} AND published_at >= ${since}::timestamptz AND source IN (${newsList})
   `), outletList()]);
+  type NewsRow = { id: number; kind: string; community: string | null; published_at: string | Date; title: string | null; content: string; author: string | null;
+    source: string; url: string | null; external_id: string | null; reach: number | null; sentiment: string | null };
+  // One article found by two news sources is one placement: the PR reports group the copies, and so does its value.
+  const copies: number[] = [];
+  for (const group of coverageDuplicates((newsRows.rows as NewsRow[]).map((row) => ({ row, mention: {
+    id: row.id, kind: row.kind as 'article', community: row.community, publishedAt: new Date(row.published_at), title: row.title, content: row.content,
+    author: row.author, source: row.source, url: row.url, externalId: row.external_id ?? String(row.id) } })))) {
+    const direct = group.filter(({ row }) => row.url && !isNewsWrapper(row.url));
+    const keep = direct.find(({ row }) => row.sentiment) ?? direct[0] ?? group.find(({ row }) => row.sentiment) ?? group[0];
+    for (const copy of group) if (copy !== keep) copies.push(copy.row.id);
+  }
+  const counted = sql`${scope} AND NOT (id = ANY(${`{${copies.join(',')}}`}::int[]))`;
+  const articles = { rows: (newsRows.rows as NewsRow[]).filter((row) => !copies.includes(row.id) && !(Number(row.reach) > 0)) };
   const table = newsReachTable(outlets);
   const matchOutlet = outletMatcher(outlets);
   const empty = () => ({ articles: 0, low: 0, high: 0 });
@@ -197,7 +213,7 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
            count(*) FILTER (WHERE sentiment = 'negative') AS neg_items,
            coalesce(sum(${impressions}) FILTER (WHERE sentiment = 'negative'), 0) AS neg_impressions
     FROM mentions
-    WHERE ${scope} AND published_at >= ${since}::timestamptz
+    WHERE ${counted} AND published_at >= ${since}::timestamptz
   `)).rows as Record<string, number>[];
 
   const bySource = (await db.execute(sql`
@@ -205,7 +221,7 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
            coalesce(sum(${impressions}), 0) AS impressions,
            coalesce(sum(${value}), 0) AS emv
     FROM mentions
-    WHERE ${scope} AND published_at >= ${since}::timestamptz
+    WHERE ${counted} AND published_at >= ${since}::timestamptz
     GROUP BY source ORDER BY emv DESC
   `)).rows as Record<string, number | string>[];
 
@@ -214,7 +230,7 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
            coalesce(sum(${impressions}), 0) AS views, coalesce(sum(${value}), 0) AS emv,
            count(*) FILTER (WHERE coalesce(reach, 0) <= 0 AND engagement_score * ${instagram.measured.rate}::double precision < ${SOCIAL_MIN_IMPRESSIONS}) AS at_minimum
     FROM mentions
-    WHERE ${scope} AND published_at >= ${since}::timestamptz AND source = 'instagram'
+    WHERE ${counted} AND published_at >= ${since}::timestamptz AND source = 'instagram'
   `)).rows as Record<string, number>[];
   const own = instagram.posts.filter(({ date }) => date && date >= since && (!filters || date < filters.to));
   const total = (key: 'likes' | 'comments' | 'views') => own.reduce((sum, post) => sum + (post[key] ?? 0), 0);
@@ -224,7 +240,7 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
     SELECT to_char(date_trunc('day', published_at AT TIME ZONE ${TZ}), 'YYYY-MM-DD') AS day,
            coalesce(sum(${value}), 0) AS emv
     FROM mentions
-    WHERE ${scope} AND published_at >= ${since}::timestamptz
+    WHERE ${counted} AND published_at >= ${since}::timestamptz
     GROUP BY 1 ORDER BY 1
   `)).rows as { day: string; emv: number }[];
 
@@ -233,7 +249,7 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
            to_char(published_at AT TIME ZONE ${TZ}, 'YYYY-MM-DD') AS date,
            (${impressions}) AS impressions, (${value}) AS emv
     FROM mentions
-    WHERE ${scope} AND published_at >= ${since}::timestamptz
+    WHERE ${counted} AND published_at >= ${since}::timestamptz
     ORDER BY emv DESC LIMIT 12
   `)).rows as Record<string, string | number | null>[];
 
@@ -242,6 +258,7 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
     days,
     socialCpm: social,
     news,
+    duplicateCopies: copies.length,
     instagram: {
       ...instagram.measured,
       own: { handles: instagram.handles, posts: own.length, measured: own.filter(({ views }) => views).length, likes: total('likes'), comments: total('comments'), views: total('views'), cost: cost(total('views')) },

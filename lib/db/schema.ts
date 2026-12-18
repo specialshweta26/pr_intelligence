@@ -1,5 +1,5 @@
 import {
-  pgTable, serial, text, integer, real, jsonb, timestamp, date, boolean, primaryKey, doublePrecision,
+  pgTable, serial, text, integer, real, jsonb, timestamp, date, boolean, primaryKey, doublePrecision, index,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -162,6 +162,35 @@ export type Quality = {
   score: number; relevance: number; virality: number;
   risk: 'low' | 'medium' | 'high'; note?: string;
 };
+
+/** One refresh of a brand: when it was asked for, collected and analysed, and what it found. */
+export const refreshRuns = pgTable('refresh_runs', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** manual, daily or hashtags. */
+  trigger: text('trigger').notNull(),
+  /** queued, collecting, analysing, done, partial (collected, analysis failed) or failed. */
+  status: text('status').notNull().default('queued'),
+  queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  collectedAt: timestamp('collected_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  inserted: integer('inserted'),
+  analysed: integer('analysed'),
+  error: text('error'),
+}, (table) => [index('refresh_runs_project_idx').on(table.projectId, table.queuedAt)]);
+
+/** Where each source stopped reading, for each brand and search term. */
+export const sourceCursors = pgTable('source_cursors', {
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  source: text('source').notNull(),
+  /** The search term, a plan query's term, or a competitor's term. */
+  term: text('term').notNull(),
+  lastOkAt: timestamp('last_ok_at', { withTimezone: true }),
+  lastTryAt: timestamp('last_try_at', { withTimezone: true }),
+  lastCount: integer('last_count'),
+  lastError: text('last_error'),
+}, (table) => [primaryKey({ columns: [table.projectId, table.source, table.term] })]);
 
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),

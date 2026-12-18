@@ -14,24 +14,42 @@ export function RefreshButton() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const router = useRouter();
 
-  const phase = progress < 35 ? 'Querying sources…'
+  const [stage, setStage] = useState<string | null>(null);
+  const phase = stage === 'queued' ? 'Waiting for the worker…'
+    : stage === 'collecting' ? 'Collecting from sources…'
+    : stage === 'analysing' ? 'AI analysis running…'
+    : progress < 35 ? 'Querying sources…'
     : progress < 75 ? 'AI analysis running…'
     : 'Almost done…';
+
+  /** Follow a queued refresh until it finishes. Collected mentions show as soon as collection is done. */
+  async function follow(runId: number) {
+    const ceiling = { queued: 8, collecting: 60, analysing: 95 } as Record<string, number>;
+    let shownCollected = false;
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      const res = await fetch(`/api/refresh?run=${runId}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const run = await res.json() as { status: string; inserted: number | null; analysed: number | null; error: string | null };
+      setStage(run.status);
+      const top = ceiling[run.status];
+      if (top) setProgress((p) => Math.max(p, Math.min(top, p + (top - p) * 0.15)));
+      if (run.status === 'analysing' && !shownCollected) { shownCollected = true; router.refresh(); }
+      if (top) continue;
+      return run;
+    }
+  }
 
   async function refresh() {
     setBusy(true);
     setProgress(2);
-    // Progresso simulato asintotico: la pipeline dura 30-90s e non emette
-    // stati intermedi, ma l'utente deve vedere che sta lavorando
+    setStage(null);
+    // Without a queue the request lasts the whole refresh and says nothing on the way: show it working.
     timerRef.current = setInterval(() => {
       setProgress((p) => Math.min(93, p + (93 - p) * 0.03));
     }, 400);
     try {
       const res = await fetch('/api/refresh', { method: 'POST' });
-      // Un timeout della funzione serverless non risponde JSON ma una pagina
-      // di errore della piattaforma: senza questo controllo res.json() esplode
-      // e l'utente vedeva solo un generico "riprova", senza sapere che
-      // l'aggiornamento era stato ucciso a metà.
       if (!res.ok) {
         setProgress(100);
         setFailed(true);
@@ -40,7 +58,23 @@ export function RefreshButton() {
           : `Update failed (HTTP ${res.status}).`);
         return;
       }
-      const data = await res.json() as { skipped?: boolean; summary?: Summary };
+      const started = await res.json() as { queued?: boolean; runId?: number; joined?: boolean; skipped?: boolean; summary?: Summary };
+      if (started.queued && started.runId) {
+        if (timerRef.current) clearInterval(timerRef.current);
+        setStage('queued');
+        const run = await follow(started.runId);
+        setProgress(100);
+        setFailed(run.status === 'failed');
+        setToast(run.status === 'done'
+          ? `Update complete: ${run.inserted ?? 0} new mentions, ${run.analysed ?? 0} analyzed by AI.`
+          : run.status === 'partial'
+            ? `Collected ${run.inserted ?? 0} new mentions. AI analysis failed and will be tried again: ${run.error ?? ''}`
+            : `Update failed: ${run.error ?? 'unknown error'}`);
+        router.refresh();
+        return;
+      }
+      // Without a queue the refresh ran inside the request.
+      const data = started;
       setProgress(100);
       if (data.skipped) {
         setFailed(true);
@@ -57,8 +91,8 @@ export function RefreshButton() {
       setToast('Update failed, please retry.');
     } finally {
       if (timerRef.current) clearInterval(timerRef.current);
-      setTimeout(() => { setBusy(false); setProgress(0); }, 700);
-      setTimeout(() => setToast(null), 6000);
+      setTimeout(() => { setBusy(false); setProgress(0); setStage(null); }, 700);
+      setTimeout(() => setToast(null), 8000);
     }
   }
 

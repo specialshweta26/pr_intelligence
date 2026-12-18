@@ -31,6 +31,8 @@ export interface ListeningQuery {
    * sono, la query booleana di Agilitas Brand Intelligence non viene inviata: comanda il topic.
    */
   talkwalkerTopics?: string[];
+  /** Only what was published from this moment: the source's resume point. Sources that cannot filter by date ignore it. */
+  since?: Date;
 }
 
 export interface RawMention {

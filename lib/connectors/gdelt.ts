@@ -110,7 +110,7 @@ export const createGdeltConnector = (transport = fetchTransport): Connector => (
     const countries = q.countries.map((c) => FIPS[c.toUpperCase()]).filter(Boolean);
     if (countries.length === 1) query += ` sourcecountry:${countries[0]}`;
     else if (countries.length > 1) query += ` (${countries.map((c) => `sourcecountry:${c}`).join(' OR ')})`;
-    const url = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(query)}&mode=artlist&format=json&maxrecords=75&sort=datedesc&timespan=3d`;
+    const url = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(query)}&mode=artlist&format=json&maxrecords=75&sort=datedesc&timespan=${q.since ? Math.min(90, Math.max(1, Math.ceil((Date.now() - q.since.getTime()) / 86_400_000))) : 3}d`;
     const data = await queuedSearch(url, transport);
     return (data.articles ?? []).map((a) => ({
       source: 'gdelt',

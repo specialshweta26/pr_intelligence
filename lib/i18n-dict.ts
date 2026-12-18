@@ -86,6 +86,7 @@ const IT: Record<string, string> = {
   'nav.report': 'Report personalizzato',
   'nav.tv': 'War Room',
   'nav.settings': 'Progetti',
+  'nav.dataHealth': 'Salute dei dati',
   'nav.beyondSection': 'Oltre le menzioni',
   'nav.reviews': 'Recensioni',
   'nav.sport': 'Sport',

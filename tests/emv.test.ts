@@ -87,3 +87,18 @@ test('media value counts each article with its outlet’s views', async () => {
   assert.equal(report.impressions, 4_000 + 4_000 + 5_000);
   assert.equal(report.emv, Math.round(13_000 / 1000 * 165));
 });
+
+test('an article found by two news sources is valued once', async () => {
+  const { getDb } = await import('../lib/db');
+  const { mentions, projects } = await import('../lib/db/schema');
+  const { emvReport } = await import('../lib/emv');
+  const db = await getDb();
+  const [project] = await db.insert(projects).values({ name: 'One copy' }).returning();
+  const copy = (source: string, url: string) => ({ projectId: project.id, source, kind: 'article' as const, externalId: `${source}-1`, content: 'Brand opens a store', title: 'Brand opens a store',
+    community: 'Small Blog', url, publishedAt: new Date(Date.now() - 60_000), sentiment: 'positive' });
+  await db.insert(mentions).values([copy('newsapi', 'https://smallblog.example/store?utm_source=x'), copy('newsdata', 'https://smallblog.example/store')]);
+  const report = await emvReport(project.id);
+  assert.equal(report.duplicateCopies, 1);
+  assert.equal(report.items, 1);
+  assert.equal(report.impressions, 5_000);
+});

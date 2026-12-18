@@ -1,0 +1,32 @@
+# Nightly database copy, sent off the cluster. Keeps 30 days when the bucket has a lifecycle rule to that effect.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: agilitas-backup
+  namespace: agilitas
+spec:
+  schedule: "30 21 * * *"   # 03:00 IST
+  timeZone: "Etc/UTC"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              image: postgres:16-bookworm
+              envFrom:
+                - secretRef: { name: agilitas-secrets }
+              command: ["/bin/bash", "-ceu"]
+              args:
+                - |
+                  apt-get update -qq && apt-get install -y -qq awscli >/dev/null
+                  file="agilitas-$(date -u +%Y-%m-%dT%H%M).dump"
+                  pg_dump --format=custom --no-owner --dbname="$DATABASE_URL" --file="/tmp/$file"
+                  pg_restore --list "/tmp/$file" > /dev/null   # the copy must be readable
+                  aws s3 cp "/tmp/$file" "$BACKUP_S3_URL/$file" ${BACKUP_S3_ENDPOINT:+--endpoint-url "$BACKUP_S3_ENDPOINT"}
+                  echo "Backed up to $BACKUP_S3_URL/$file"
+              resources:
+                requests: { cpu: 100m, memory: 256Mi }

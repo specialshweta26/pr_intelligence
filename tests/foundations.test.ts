@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { historyDay, periodChange } from '../lib/metric-history';
 import { outletEntry, readVisits } from '../lib/outlets';
 
@@ -159,4 +159,25 @@ test('articles count as the listed outlet of their website, whatever name their 
   assert.equal(match('https://news.google.com/rss/articles/x', 'The Week')?.name, 'The Week', 'without an address, the name decides');
   assert.equal(match(null, 'Unknown'), null);
   assert.deepEqual(['https://www.LiveMint.com/news', 'livemint.com', 'www.theweek.in/', 'not a site', 'http://x'].map(readDomain), ['livemint.com', 'livemint.com', 'theweek.in', null, null]);
+});
+
+test('a source reads from its oldest resume point among the terms, with an overlap, or catches up 90 days', async () => {
+  const { sinceFor, OVERLAP_MS } = await import('../lib/source-cursors');
+  const now = new Date('2026-12-18T12:00:00Z');
+  const at = (iso: string) => ({ lastOkAt: new Date(iso) });
+  const cursors = new Map([['youtube|hoka', at('2026-12-18T09:00:00Z')], ['youtube|speedgoat', at('2026-12-17T09:00:00Z')], ['youtube|old', at('2026-06-01T00:00:00Z')]]);
+  assert.equal(sinceFor(cursors, 'youtube', ['hoka', 'speedgoat'], now).toISOString(), new Date(Date.parse('2026-12-17T09:00:00Z') - OVERLAP_MS).toISOString());
+  assert.equal(sinceFor(cursors, 'youtube', ['hoka', 'never read'], now).toISOString(), '2026-09-19T12:00:00.000Z', 'a new term catches up the whole window');
+  assert.equal(sinceFor(cursors, 'youtube', ['old'], now).toISOString(), '2026-09-19T12:00:00.000Z', 'never further back than 90 days');
+  assert.equal(sinceFor(cursors, 'newsapi', ['hoka'], now).toISOString(), '2026-09-19T12:00:00.000Z', 'each source has its own resume point');
+});
+
+test('migrations are recorded once and a second run changes nothing', async () => {
+  const { getDb } = await import('../lib/db');
+  const { migrate, pendingMigrations, MIGRATIONS } = await import('../lib/db/migrate');
+  const db = await getDb();
+  assert.deepEqual(await pendingMigrations(db), []);
+  assert.deepEqual(await migrate(db), [], 'nothing runs twice');
+  const recorded = await db.execute(sql`SELECT version FROM schema_migrations ORDER BY version`);
+  assert.deepEqual((recorded.rows as { version: number }[]).map((row) => Number(row.version)), MIGRATIONS.map(({ version }) => version));
 });

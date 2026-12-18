@@ -188,6 +188,8 @@ export default async function EmvPage() {
                 ({num(r.withRealReach)} pieces here); otherwise the views worked out below for news articles,
                 or engagement × a number of views for social posts, and never fewer than {EMV_ASSUMPTIONS.socialMinImpressions}. Engagement is likes plus 2 × comments.
               </li>
+              <li>• <strong className="text-slate-300">Each article counted once:</strong> when two news sources find the same article, by its address or by outlet, day and headline, it is counted once.
+                {r.duplicateCopies ? ` ${num(r.duplicateCopies)} extra ${r.duplicateCopies === 1 ? 'copy was' : 'copies were'} left out in this period.` : ''}</li>
               <li>• <strong className="text-slate-300">News article reach:</strong> each article counts the outlet’s unique monthly visitors, its potential reach. That is the measured figure when entered, otherwise monthly visits ÷ {EMV_ASSUMPTIONS.visitsPerVisitor.low} for the low end and ÷ {EMV_ASSUMPTIONS.visitsPerVisitor.high} for the high end (Similarweb’s benchmark for news sites), times the share of visits from India when known.
                 It counts everyone who visited the outlet that month, not only readers of the article, so it is a ceiling.
                 {' '}{num(r.news.outlet.articles)} articles used their outlet’s figures, {num(r.news.tier.articles)} the typical value for their outlet’s tier{r.news.tiers.length ? ` (${r.news.tiers.map(({ tier, low, high }) => `tier ${tier}: ${num(low)}–${num(high)}`).join(', ')})` : ''},

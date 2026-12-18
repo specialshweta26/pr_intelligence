@@ -41,6 +41,8 @@ export const newsapi: Connector = {
     const key = cfg('NEWSAPI_KEY')?.trim();
     if (!key) throw new Error('Add a NewsAPI key in Settings → Sources → NewsAPI.');
     const params = new URLSearchParams({ q: query, language: lang, sortBy: 'publishedAt', pageSize: '100' });
+    // The free plan searches the last month only; an earlier start is refused.
+    if (q.since) params.set('from', new Date(Math.max(q.since.getTime(), Date.now() - 29 * 86_400_000)).toISOString().slice(0, 19));
     const response = await fetch(`https://newsapi.org/v2/everything?${params}`, {
       headers: { 'X-Api-Key': key, Accept: 'application/json' },
       signal: AbortSignal.timeout(15000), cache: 'no-store', redirect: 'error',

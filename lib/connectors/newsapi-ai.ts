@@ -54,6 +54,8 @@ export const newsapiAi: Connector = {
       body: JSON.stringify({
         apiKey, keyword: terms, keywordOper: 'or', ...(lang.length ? { lang } : {}), ...(country ? { sourceLocationUri: locations[country] } : {}),
         resultType: 'articles', articlesSortBy: 'date', articlesCount: 100, articleBodyLen: -1, isDuplicateFilter: 'skipDuplicates', forceMaxDataTimeWindow: 31,
+        // Searches reach back 31 days on this plan.
+        ...(query.since ? { dateStart: new Date(Math.max(query.since.getTime(), Date.now() - 31 * 86_400_000)).toISOString().slice(0, 10) } : {}),
       }),
     });
     const data = await response.json().catch(() => null) as { error?: string; articles?: { results?: Article[] } } | null;

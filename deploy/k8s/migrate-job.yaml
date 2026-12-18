@@ -1,0 +1,19 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: agilitas-migrate
+  namespace: agilitas
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: REGISTRY/agilitas:TAG
+          command: ["npm", "run", "db:migrate"]
+          envFrom:
+            - secretRef: { name: agilitas-secrets }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }

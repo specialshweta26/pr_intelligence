@@ -9,7 +9,10 @@
     "lint": "eslint",
     "db:move": "node --env-file-if-exists=.env.local --import tsx scripts/move-to-postgres.ts",
     "outlets:update": "node --env-file-if-exists=.env.local --import tsx scripts/update-outlet-audience.ts",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "worker": "node --env-file-if-exists=.env.local --import tsx worker/index.ts",
+    "db:migrate": "node --env-file-if-exists=.env.local --import tsx scripts/migrate.ts",
+    "db:backup": "bash scripts/backup-db.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.109.1",
@@ -27,6 +30,7 @@
     "next": "16.2.10",
     "pdfkit": "^0.19.1",
     "pg": "^8.23.1",
+    "pg-boss": "12.43.0",
     "pptxgenjs": "^4.0.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",

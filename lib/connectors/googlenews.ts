@@ -72,8 +72,11 @@ export const googleNews: Connector = {
     // al cestino, e restavano pochissime notizie recenti. Con `when:90d` la
     // stessa ricerca torna solo materiale dentro la finestra utile.
     // 90 giorni = la stessa finestra di conservazione delle mention.
-    const query = `${booleanQuery(q)} when:90d`.trim();
-    if (query === 'when:90d') return [];
+    // From the resume point, so a narrow window returns its newest articles rather than 100 spread over 90 days.
+    const days = q.since ? Math.min(90, Math.max(1, Math.ceil((Date.now() - q.since.getTime()) / 86_400_000))) : 90;
+    const terms = booleanQuery(q);
+    if (!terms) return [];
+    const query = `${terms} when:${days}d`;
     // Con paesi selezionati usiamo le loro edizioni locali; altrimenti
     // un'edizione per ogni lingua del progetto. Una richiesta per edizione.
     const locales: { loc: Locale; lang?: string }[] = q.countries.length

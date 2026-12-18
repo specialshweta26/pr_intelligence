@@ -15,6 +15,7 @@ import {
   type InstagramHashtagResult, type InstagramWatchlistReport,
 } from '@/lib/instagram-watchlist';
 import { setTelegramChannels } from '@/lib/connectors/telegram';
+import { readCursors, saveCursors, sinceFor } from '@/lib/source-cursors';
 import { hydrateConnectorCredentials } from '@/lib/connector-credentials';
 import type { RawMention, ListeningQuery } from '@/lib/connectors/types';
 import { compilePlan, matchesQuery, queriesMatching, validatePlan, type CompiledQuery } from '@/lib/query-plan';
@@ -130,16 +131,21 @@ function chunk<T>(arr: T[], size: number): T[][] {
 // finestra di termini usata ad ogni ingest (offset salvato in meta) così,
 // nell'arco di alcuni cicli, tutti i termini passano almeno una volta.
 const ROTATION_STEP = 4;
-async function rotateTerms(terms: string[], key: string): Promise<string[]> {
+/** The next `step` terms in turn, so a source that searches only a few terms a run reaches every term in the same number of runs. */
+async function rotateTerms(terms: string[], key: string, step = ROTATION_STEP): Promise<string[]> {
   if (terms.length < 2) return terms;
   const offset = (await getMeta<number>(key)) ?? 0;
   const pos = offset % terms.length;
-  await setMeta(key, offset + ROTATION_STEP);
+  await setMeta(key, offset + step);
   return [...terms.slice(pos), ...terms.slice(0, pos)];
 }
 
 type Job = {
-  connectorId: string; fetch: () => Promise<RawMention[]>;
+  connectorId: string;
+  /** `since` is the job's resume point, for sources that accept a start date. */
+  fetch: (since?: Date) => Promise<RawMention[]>;
+  /** What the job reads, for its resume point: the search terms, a hashtag or the feeds. */
+  terms: string[];
   scope: 'project' | 'entity' | 'query';
   label?: string;
   /** Per le query del piano: quale query ha prodotto questi risultati. */
@@ -152,6 +158,13 @@ type Job = {
 // lì le query si alternano, poche per volta, e nell'arco di qualche giro
 // passano tutte. Le fonti generose le fanno tutte a ogni giro.
 const QUERIES_PER_RUN_ON_TIGHT = 2;
+/** The terms a quota-limited source searches this run: as many as it takes in one call, in turn. */
+async function rotatedTerms(connectorId: string, terms: string[], key: string) {
+  const cap = CONNECTOR_TERM_CAP[connectorId];
+  const rotated = await rotateTerms(terms, key, cap);
+  return cap ? rotated.slice(0, cap) : rotated;
+}
+
 async function rotateQueries(list: CompiledQuery[], key: string): Promise<CompiledQuery[]> {
   if (list.length <= QUERIES_PER_RUN_ON_TIGHT) return list;
   const offset = (await getMeta<number>(key)) ?? 0;
@@ -184,7 +197,7 @@ const ROUND_DELAY_MS = 400;
 const INSTAGRAM_BUDGET_MS = 120_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function runJobs(jobs: Job[]): Promise<{ job: Job; mentions: RawMention[]; error?: unknown }[]> {
+async function runJobs(jobs: Job[], sinceOf: (job: Job) => Date | undefined = () => undefined): Promise<{ job: Job; mentions: RawMention[]; error?: unknown }[]> {
   const byConnector = new Map<string, Job[]>();
   for (const j of jobs) {
     if (!byConnector.has(j.connectorId)) byConnector.set(j.connectorId, []);
@@ -196,7 +209,7 @@ async function runJobs(jobs: Job[]): Promise<{ job: Job; mentions: RawMention[];
       for (let i = 0; i < group.length; i += CONCURRENCY_PER_CONNECTOR) {
         if (i > 0) await sleep(ROUND_DELAY_MS);
         const batch = group.slice(i, i + CONCURRENCY_PER_CONNECTOR);
-        const settled = await Promise.allSettled(batch.map((j) => j.fetch()));
+        const settled = await Promise.allSettled(batch.map((j) => j.fetch(sinceOf(j))));
         settled.forEach((s, k) => {
           const job = batch[k];
           // Log per singola chiamata: quanti risultati GREZZI ha restituito
@@ -292,7 +305,7 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
   const jobs: Job[] = [];
   const rss = enabled.find((connector) => connector.id === 'rss');
   if (rss && q.rssFeeds?.length) {
-    jobs.push({ connectorId: rss.id, scope: 'project', fetch: () => rss.fetchMentions(q) });
+    jobs.push({ connectorId: rss.id, scope: 'project', terms: ['feeds'], fetch: () => rss.fetchMentions(q) });
   }
   const connection = enabled.includes(instagram) ? instagramConnection() : null;
   const instagramTags = connection ? instagramWatchlist(project) : [];
@@ -311,7 +324,7 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
     };
     hashtagResults.push(result);
     jobs.push({
-      connectorId: instagram.id, scope: 'project', label: `#${tag}`, instagram: result,
+      connectorId: instagram.id, scope: 'project', label: `#${tag}`, terms: [`#${tag}`], instagram: result,
       async fetch() {
         // Without a check time the tag stays out of the report, so it is first in line next time.
         if (Date.now() > instagramDeadline) throw new Error('Instagram was slow, so this hashtag waits for the next refresh.');
@@ -339,8 +352,9 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
   const lastRead = enabled.includes(newsapiAi) ? await getMeta<string>(dailyKey) : null;
   if (enabled.includes(newsapiAi) && !(lastRead && Date.now() - Date.parse(lastRead) < 20 * 3600_000)) {
     const market = defaultMarket(project.marketMode);
-    jobs.push({ connectorId: newsapiAi.id, scope: 'project', async fetch() {
-      const found = await newsapiAi.fetchMentions({ ...q, anyTerms: searchPlan ? searchPlan.flatMap(({ anchor }) => anchor) : q.anyTerms, countries: market ? [market] : [] });
+    const anyTerms = searchPlan ? searchPlan.flatMap(({ anchor }) => anchor) : q.anyTerms;
+    jobs.push({ connectorId: newsapiAi.id, scope: 'project', terms: anyTerms, async fetch(since) {
+      const found = await newsapiAi.fetchMentions({ ...q, anyTerms, countries: market ? [market] : [], since });
       await setMeta(dailyKey, new Date().toISOString());
       return found;
     } });
@@ -358,11 +372,13 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
         const base: ListeningQuery = { ...q, anyTerms: cq.anchor, allTerms: [], excludeTerms: cq.exclude, groups: cq.groups };
         if (BATCH_FULLY.has(c.id)) {
           for (const batch of chunk(cq.anchor, CONNECTOR_TERM_CAP[c.id] ?? Infinity)) {
-            jobs.push({ connectorId: c.id, scope: 'query', label: cq.name, query: cq, fetch: () => c.fetchMentions({ ...base, anyTerms: batch }) });
+            jobs.push({ connectorId: c.id, scope: 'query', label: cq.name, query: cq, terms: batch.map((term) => `q${cq.id}:${term}`),
+              fetch: (since) => c.fetchMentions({ ...base, anyTerms: batch, since }) });
           }
         } else {
-          const rotated = await rotateTerms(cq.anchor, `ingest_rotation_project_${project.id}_${c.id}_${cq.id}`);
-          jobs.push({ connectorId: c.id, scope: 'query', label: cq.name, query: cq, fetch: () => c.fetchMentions({ ...base, anyTerms: rotated }) });
+          const searched = await rotatedTerms(c.id, cq.anchor, `ingest_rotation_project_${project.id}_${c.id}_${cq.id}`);
+          jobs.push({ connectorId: c.id, scope: 'query', label: cq.name, query: cq, terms: searched.map((term) => `q${cq.id}:${term}`),
+            fetch: (since) => c.fetchMentions({ ...base, anyTerms: searched, since }) });
         }
       }
     }
@@ -371,12 +387,12 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
     if (BATCH_FULLY.has(c.id)) {
       // Copertura piena nello stesso ciclo: un blocco di termini per chiamata.
       for (const batch of chunk(q.anyTerms, CONNECTOR_TERM_CAP[c.id] ?? Infinity)) {
-        jobs.push({ connectorId: c.id, scope: 'project', fetch: () => c.fetchMentions({ ...q, anyTerms: batch }) });
+        jobs.push({ connectorId: c.id, scope: 'project', terms: batch, fetch: (since) => c.fetchMentions({ ...q, anyTerms: batch, since }) });
       }
     } else {
       // Quota stretta o a pagamento: una chiamata sola, finestra ruotata ad ogni ciclo.
-      const rotated = await rotateTerms(q.anyTerms, `ingest_rotation_project_${project.id}_${c.id}`);
-      jobs.push({ connectorId: c.id, scope: 'project', fetch: () => c.fetchMentions({ ...q, anyTerms: rotated }) });
+      const searched = await rotatedTerms(c.id, q.anyTerms, `ingest_rotation_project_${project.id}_${c.id}`);
+      jobs.push({ connectorId: c.id, scope: 'project', terms: searched, fetch: (since) => c.fetchMentions({ ...q, anyTerms: searched, since }) });
     }
   }
   // Con un piano, i concorrenti sono query come le altre: nessuna ricerca doppia.
@@ -386,12 +402,20 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
       if (!ENTITY_SEARCH_CONNECTORS.has(c.id)) continue; // niente ricerca-concorrente su GDELT, quota stretta o a pagamento
       for (const batch of chunk(entity.keywords, CONNECTOR_TERM_CAP[c.id] ?? Infinity)) {
         const entityQuery: ListeningQuery = { ...q, anyTerms: batch, allTerms: [] };
-        jobs.push({ connectorId: c.id, scope: 'entity', label: entity.name, fetch: () => c.fetchMentions(entityQuery) });
+        jobs.push({ connectorId: c.id, scope: 'entity', label: entity.name, terms: batch.map((term) => `e${entity.id}:${term}`),
+          fetch: (since) => c.fetchMentions({ ...entityQuery, since }) });
       }
     }
   }
 
-  const results = await runJobs(jobs);
+  const startedAt = new Date();
+  const cursors = await readCursors(project.id);
+  // Instagram hashtags keep their own resume point, in the watchlist report.
+  const results = await runJobs(jobs, (job) => job.instagram ? undefined : sinceFor(cursors, job.connectorId, job.terms, startedAt));
+  for (const { job, mentions: found, error } of results) {
+    await saveCursors(project.id, job.connectorId, job.terms, { ok: error === undefined, startedAt, count: found.length,
+      error: error === undefined ? undefined : String((error as { message?: string })?.message ?? error) });
+  }
 
   // Più job possono condividere lo stesso connectorId (una volta per il
   // progetto, una volta per ogni concorrente): si aggregano in un'unica riga

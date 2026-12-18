@@ -54,7 +54,8 @@ async function init(): Promise<DB> {
 
 const placedVersion = createHash('sha256').update(placedExpression).digest('hex').slice(0, 16);
 
-const DDL = [
+/** The tables as they were built before numbered migrations: migration 1. Every statement can run again safely. */
+export const DDL = [
   `CREATE TABLE IF NOT EXISTS projects (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL,
@@ -578,10 +579,12 @@ const DDL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS outlets_domain ON outlets (domain) WHERE domain IS NOT NULL`,
 ];
 
+/** Bring the tables up to date. In a cluster (MIGRATIONS=versioned) a separate step runs the migrations and the app only checks them. */
 export async function ensureSchema(db: DB) {
-  for (const stmt of DDL) {
-    await db.execute(sql.raw(stmt));
-  }
+  const { migrate, pendingMigrations } = await import('./migrate');
+  if (process.env.MIGRATIONS !== 'versioned') return void await migrate(db);
+  const pending = await pendingMigrations(db);
+  if (pending.length) throw new Error(`The database needs migrations ${pending.join(', ')}: run npm run db:migrate first.`);
 }
 
 // Demo project on first run: the user edits it from Settings.

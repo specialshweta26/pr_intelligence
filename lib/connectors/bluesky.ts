@@ -11,12 +11,12 @@ type BskyPost = {
 // public.api.bsky.app risulta bloccato da alcune reti/CDN: proviamo più host.
 const HOSTS = ['api.bsky.app', 'public.api.bsky.app'];
 
-async function search(keyword: string): Promise<RawMention[]> {
+async function search(keyword: string, since?: Date): Promise<RawMention[]> {
   let data: { posts?: BskyPost[] } = {};
   for (const host of HOSTS) {
     try {
       data = await fetchJson<{ posts?: BskyPost[] }>(
-        `https://${host}/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent(keyword)}&limit=50&sort=latest`,
+        `https://${host}/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent(keyword)}&limit=50&sort=latest${since ? `&since=${encodeURIComponent(since.toISOString())}` : ''}`,
       );
       break;
     } catch (e) {
@@ -49,6 +49,6 @@ export const bluesky: Connector = {
   tier: 'free',
   enabled: () => true,
   async fetchMentions(q) {
-    return collect(q.anyTerms.slice(0, 4).map(search));
+    return collect(q.anyTerms.slice(0, 4).map((keyword) => search(keyword, q.since)));
   },
 };

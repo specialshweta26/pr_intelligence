@@ -25,6 +25,12 @@ function parseTitle(raw: string): { author?: string; title: string } {
   return { title: raw.replace(/\s*[|–-]\s*LinkedIn\s*$/i, '').trim() };
 }
 
+function rangeFrom(since?: Date) {
+  if (!since) return 'week';
+  const days = (Date.now() - since.getTime()) / 86_400_000;
+  return days <= 1 ? 'day' : days <= 7 ? 'week' : days <= 31 ? 'month' : 'year';
+}
+
 export const linkedinWeb: Connector = {
   id: 'linkedin_web',
   label: 'LinkedIn (web)',
@@ -44,7 +50,8 @@ export const linkedinWeb: Connector = {
       body: JSON.stringify({
         query,
         include_domains: ['linkedin.com'],
-        time_range: 'week',
+        // Tavily searches by period, not from a date: the smallest period that reaches the resume point.
+        time_range: rangeFrom(q.since),
         max_results: 20,
         search_depth: 'basic',
       }),

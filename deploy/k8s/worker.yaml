@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agilitas-worker
+  namespace: agilitas
+spec:
+  # One worker: brands are refreshed one at a time on purpose (see README).
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: agilitas-worker }
+  template:
+    metadata:
+      labels: { app: agilitas-worker }
+    spec:
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: worker
+          image: REGISTRY/agilitas:TAG
+          command: ["npm", "run", "worker"]
+          env:
+            - { name: MIGRATIONS, value: versioned }
+            - { name: AGILITAS_ORGANIZATION_NAME, value: Agilitas }
+          envFrom:
+            - secretRef: { name: agilitas-secrets }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 1536Mi }

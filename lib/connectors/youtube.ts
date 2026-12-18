@@ -28,6 +28,8 @@ export const youtube: Connector = {
     for (const kw of q.anyTerms.slice(0, 2)) {
       const params = new URLSearchParams({ part: 'snippet', type: 'video', order: 'date', maxResults: '50', q: kw, key });
       if (market) params.set('regionCode', market.toUpperCase());
+      // Only videos since the resume point, so the 50 results are all new ones.
+      if (q.since) params.set('publishedAfter', q.since.toISOString().replace(/\.\d{3}Z$/, 'Z'));
       if (language) params.set('relevanceLanguage', language);
       const search = await fetchJson<{ items?: SearchItem[] }>(
         `https://www.googleapis.com/youtube/v3/search?${params}`,
