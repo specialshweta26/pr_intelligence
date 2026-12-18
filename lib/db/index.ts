@@ -569,6 +569,10 @@ const DDL = [
     audience INTEGER, audience_source TEXT,
     updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
+  `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS pages_per_visit REAL`,
+  `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS india_share REAL`,
+  `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS articles_per_month INTEGER`,
+  `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS articles_source TEXT`,
 ];
 
 export async function ensureSchema(db: DB) {

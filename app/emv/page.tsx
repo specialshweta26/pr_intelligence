@@ -184,9 +184,13 @@ export default async function EmvPage() {
                 <strong className="text-slate-300">Formula:</strong> impressions ÷ 1,000 × CPM × sentiment factor, summed over every piece.
               </li>
               <li>• <strong className="text-slate-300">Impressions:</strong> the real reach when the source publishes it
-                ({num(r.withRealReach)} pieces here); otherwise {num(EMV_ASSUMPTIONS.newsBaseImpressions)} per news article,
+                ({num(r.withRealReach)} pieces here); otherwise the views worked out below for news articles,
                 or engagement × a number of views for social posts, and never fewer than {EMV_ASSUMPTIONS.socialMinImpressions}. Engagement is likes plus 2 × comments.
               </li>
+              <li>• <strong className="text-slate-300">News article views:</strong> the outlet’s monthly visits, × its share of visits from India when known, × pages per visit ({EMV_ASSUMPTIONS.defaultPagesPerVisit} when unknown), ÷ the articles it publishes a month.
+                A site’s pageviews are shared by every article on it, so one article gets its share, not all of them. Bounced visits are kept, because for news the one page read is usually the article.
+                {' '}{num(r.news.outlet.articles)} articles used their outlet’s figures, {num(r.news.tier.articles)} the typical value for their outlet’s tier{r.news.tiers.length ? ` (${r.news.tiers.map(({ tier, views }) => `tier ${tier}: ${num(views)}`).join(', ')})` : ''},
+                and {num(r.news.flat.articles)} the standard {num(EMV_ASSUMPTIONS.newsBaseImpressions)} because their outlet has no figures. <Link href="/media/outlets" className="text-sky-300 hover:underline">Add outlet figures</Link></li>
               <li>• <strong className="text-slate-300">Views for each engagement point:</strong> {rateText} on Instagram, {rateSource}. Other channels without views use {EMV_ASSUMPTIONS.socialEngagementMultiplier}, an assumption.
                 Instagram does not share how many people saw someone else’s post, and other accounts can differ from ours.</li>
               <li>• <strong className="text-slate-300">CPM:</strong> ₹{EMV_ASSUMPTIONS.cpmNews} for news, an assumption inside the ₹80–250 agencies quote for premium Indian news sites.{' '}

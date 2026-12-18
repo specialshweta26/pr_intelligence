@@ -21,13 +21,14 @@ export async function saveOutlets(rows: unknown): Promise<{ ok: boolean; msg: st
   const changed = new Map<string, Exclude<ReturnType<typeof outletEntry>, { error: string }>>();
   for (const row of rows) {
     const entry = outletEntry({ name: text(row, 'name'), tier: text(row, 'tier'), category: text(row, 'category'),
-      audience: text(row, 'audience'), audienceSource: text(row, 'audienceSource') });
+      audience: text(row, 'audience'), audienceSource: text(row, 'audienceSource'), pagesPerVisit: text(row, 'pagesPerVisit'), indiaShare: text(row, 'indiaShare'),
+      articlesPerMonth: text(row, 'articlesPerMonth'), articlesSource: text(row, 'articlesSource') });
     if ('error' in entry) return { ok: false, msg: entry.error };
     changed.set(fold(entry.name), entry);
   }
   if (!changed.size) return { ok: true, msg: 'Nothing changed.' };
-  const isEmpty = (entry: { tier: number | null; category: string | null; audience: number | null }) =>
-    entry.tier === null && entry.category === null && entry.audience === null;
+  const isEmpty = (entry: Exclude<ReturnType<typeof outletEntry>, { error: string }>) => entry.tier === null && entry.category === null && entry.audience === null
+    && entry.pagesPerVisit === null && entry.indiaShare === null && entry.articlesPerMonth === null;
   const cleared = [...changed].filter(([, entry]) => isEmpty(entry)).map(([key]) => key);
   const values = [...changed].filter(([, entry]) => !isEmpty(entry))
     .map(([key, entry]) => ({ key, ...entry, updatedBy: user.id, updatedAt: new Date() }));
@@ -35,9 +36,11 @@ export async function saveOutlets(rows: unknown): Promise<{ ok: boolean; msg: st
   if (cleared.length) await db.delete(outlets).where(inArray(outlets.key, cleared));
   if (values.length) await db.insert(outlets).values(values).onConflictDoUpdate({ target: outlets.key, set: {
     tier: sql`excluded.tier`, category: sql`excluded.category`, audience: sql`excluded.audience`,
-    audienceSource: sql`excluded.audience_source`, updatedBy: sql`excluded.updated_by`, updatedAt: sql`excluded.updated_at`,
+    audienceSource: sql`excluded.audience_source`, pagesPerVisit: sql`excluded.pages_per_visit`, indiaShare: sql`excluded.india_share`,
+    articlesPerMonth: sql`excluded.articles_per_month`, articlesSource: sql`excluded.articles_source`, updatedBy: sql`excluded.updated_by`, updatedAt: sql`excluded.updated_at`,
   } });
   revalidatePath('/media/outlets');
   revalidatePath('/media/intelligence');
+  revalidatePath('/emv');
   return { ok: true, msg: `Saved ${changed.size} ${changed.size === 1 ? 'outlet' : 'outlets'}.` };
 }

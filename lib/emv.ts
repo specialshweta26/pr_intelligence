@@ -4,6 +4,8 @@ import { getDb } from '@/lib/db';
 import { adAccounts, adDays, ads, projects } from '@/lib/db/schema';
 import { getOwnedInstagramAccounts, getOwnedInstagramSnapshot, type OwnedInstagramSnapshot } from '@/lib/owned-instagram';
 import { NEWS_SOURCES } from '@/lib/connectors';
+import { DEFAULT_PAGES_PER_VISIT, FLAT_NEWS_VIEWS, newsViewTable, outletKey, type NewsBasis } from '@/lib/news-views';
+import { outletList } from '@/lib/outlets';
 
 // ---------------------------------------------------------------------------
 // Earned Media Value — "quanto vale in rupie questa copertura?"
@@ -19,7 +21,8 @@ import { NEWS_SOURCES } from '@/lib/connectors';
 // ---------------------------------------------------------------------------
 
 /** Impression stimate quando la reach reale non è disponibile. */
-const NEWS_BASE_IMPRESSIONS = 5_000;
+/** Views of a news article whose outlet and tier have no figures. */
+const NEWS_BASE_IMPRESSIONS = FLAT_NEWS_VIEWS;
 const SOCIAL_ENGAGEMENT_MULTIPLIER = 30; // 1 interazione ≈ 30 visualizzazioni
 const SOCIAL_MIN_IMPRESSIONS = 200;
 /** Fewer own posts than this say too little about how many people see a post for each like. */
@@ -38,6 +41,7 @@ const SENTIMENT_FACTOR: Record<string, number> = {
 
 export const EMV_ASSUMPTIONS = {
   newsBaseImpressions: NEWS_BASE_IMPRESSIONS,
+  defaultPagesPerVisit: DEFAULT_PAGES_PER_VISIT,
   socialEngagementMultiplier: SOCIAL_ENGAGEMENT_MULTIPLIER,
   socialMinImpressions: SOCIAL_MIN_IMPRESSIONS,
   cpmNews: CPM_NEWS,
@@ -58,7 +62,10 @@ export type InstagramValue = ViewRate & {
   own: { handles: string[]; posts: number; measured: number; likes: number; comments: number; views: number; cost: number };
   others: { posts: number; likes: number; comments: number; views: number; cost: number; atMinimum: number; emv: number };
 };
+/** How the news articles without a reach of their own were given views. */
+export type NewsViews = Record<NewsBasis, { articles: number; views: number }> & { tiers: { tier: number; views: number }[] };
 export type EmvReport = {
+  news: NewsViews;
   /** The dates chosen at the top of Agilitas Brand Intelligence, or null for the default number of days. */
   period: { start: string; end: string } | null;
   days: number;
@@ -124,14 +131,14 @@ async function ownInstagram(projectId: number) {
  * SQL condiviso: impression e valore per singola mention, così ogni riga del
  * report è ricalcolabile con le stesse regole (nessuna magia lato applicativo).
  */
-function emvExpr(socialRate: number, instagramRate: number) {
+function emvExpr(socialRate: number, instagramRate: number, newsViews: Record<number, number> = {}) {
   const newsList = sql.join(NEWS_SOURCES.map((s) => sql`${s}`), sql`, `);
   // I cast espliciti servono: senza, i parametri numerici arrivano come testo
   // e Postgres rifiuta "double precision * text".
   const impressions = sql`
     CASE
       WHEN reach IS NOT NULL AND reach > 0 THEN reach::double precision
-      WHEN source IN (${newsList}) THEN ${NEWS_BASE_IMPRESSIONS}::double precision
+      WHEN source IN (${newsList}) THEN coalesce((${JSON.stringify(newsViews)}::jsonb ->> id::text)::double precision, ${NEWS_BASE_IMPRESSIONS}::double precision)
       ELSE GREATEST(${SOCIAL_MIN_IMPRESSIONS}::double precision,
                     engagement_score::double precision * CASE WHEN source = 'instagram' THEN ${instagramRate}::double precision ELSE ${SOCIAL_ENGAGEMENT_MULTIPLIER}::double precision END)
     END`;
@@ -151,7 +158,23 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
   const db = await getDb();
   const [{ where: scope, filters }, social, instagram] = await Promise.all([loadProjectCoverage(projectId), socialCpm(), ownInstagram(projectId)]);
   const since = filters?.from ?? new Date(Date.now() - days * 86400_000).toISOString();
-  const { impressions, value } = emvExpr(social.rate, instagram.measured.rate);
+  const newsList = sql.join(NEWS_SOURCES.map((s) => sql`${s}`), sql`, `);
+  const [articles, outlets] = await Promise.all([db.execute(sql`
+    SELECT id, source, author, community, url FROM mentions
+    WHERE ${scope} AND published_at >= ${since}::timestamptz AND source IN (${newsList}) AND NOT coalesce(reach > 0, false)
+  `), outletList()]);
+  const table = newsViewTable(outlets);
+  const news: NewsViews = { outlet: { articles: 0, views: 0 }, tier: { articles: 0, views: 0 }, flat: { articles: 0, views: 0 },
+    tiers: [...table.tiers].map(([tier, views]) => ({ tier, views: Math.round(views) })).sort((a, b) => a.tier - b.tier) };
+  const viewsById: Record<number, number> = {};
+  for (const article of articles.rows as { id: number; source: string; author: string | null; community: string | null; url: string | null }[]) {
+    const { views, basis } = table.viewsFor(outletKey(article));
+    viewsById[article.id] = views;
+    news[basis].articles++;
+    news[basis].views += views;
+  }
+  for (const basis of ['outlet', 'tier', 'flat'] as const) news[basis].views = Math.round(news[basis].views);
+  const { impressions, value } = emvExpr(social.rate, instagram.measured.rate, viewsById);
 
   const [tot] = (await db.execute(sql`
     SELECT count(*) AS items,
@@ -205,6 +228,7 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
     period: filters ? { start: filters.start, end: filters.end } : null,
     days,
     socialCpm: social,
+    news,
     instagram: {
       ...instagram.measured,
       own: { handles: instagram.handles, posts: own.length, measured: own.filter(({ views }) => views).length, likes: total('likes'), comments: total('comments'), views: total('views'), cost: cost(total('views')) },

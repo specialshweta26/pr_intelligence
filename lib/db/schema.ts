@@ -142,6 +142,13 @@ export const outlets = pgTable('outlets', {
   category: text('category'),
   audience: integer('audience'),
   audienceSource: text('audience_source'),
+  /** Pages a visit views, from the same measurement as the audience. */
+  pagesPerVisit: real('pages_per_visit'),
+  /** Percentage of visits from India. */
+  indiaShare: real('india_share'),
+  /** Articles the outlet publishes a month, and where that figure comes from. */
+  articlesPerMonth: integer('articles_per_month'),
+  articlesSource: text('articles_source'),
   updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

@@ -25,12 +25,16 @@ test('growth starts from the last reading before the period and needs two differ
 });
 
 test('an outlet audience needs a whole number and a named source', () => {
+  const unmeasured = { pagesPerVisit: null, indiaShare: null, articlesPerMonth: null, articlesSource: null };
   const row = { name: 'Mint', tier: '1', category: 'Business', audience: '12,50,000', audienceSource: 'Media kit 2026' };
-  assert.deepEqual(outletEntry(row), { name: 'Mint', tier: 1, category: 'Business', audience: 1_250_000, audienceSource: 'Media kit 2026' });
+  assert.deepEqual(outletEntry(row), { name: 'Mint', tier: 1, category: 'Business', audience: 1_250_000, audienceSource: 'Media kit 2026', ...unmeasured });
   assert.ok('error' in outletEntry({ ...row, audienceSource: ' ' }));
   assert.ok('error' in outletEntry({ ...row, audience: '1.2m' }));
   assert.ok('error' in outletEntry({ ...row, tier: '4' }));
-  assert.deepEqual(outletEntry({ ...row, tier: '', category: 'x', audience: '' }), { name: 'Mint', tier: null, category: null, audience: null, audienceSource: null });
+  assert.deepEqual(outletEntry({ ...row, tier: '', category: 'x', audience: '' }), { name: 'Mint', tier: null, category: null, audience: null, audienceSource: null, ...unmeasured });
+  assert.deepEqual(outletEntry({ ...row, pagesPerVisit: '2.034', indiaShare: '81.26%', articlesPerMonth: '12K', articlesSource: 'Sitemap, Nov 2026' }),
+    { name: 'Mint', tier: 1, category: 'Business', audience: 1_250_000, audienceSource: 'Media kit 2026', pagesPerVisit: 2.03, indiaShare: 81.3, articlesPerMonth: 12_000, articlesSource: 'Sitemap, Nov 2026' });
+  for (const wrong of [{ pagesPerVisit: '0.5' }, { indiaShare: '120' }, { articlesPerMonth: 'lots', articlesSource: 'x' }, { articlesPerMonth: '900' }]) assert.ok('error' in outletEntry({ ...row, ...wrong }), JSON.stringify(wrong));
 });
 
 test('visits are read as measurement sites print them', () => {

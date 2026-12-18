@@ -54,3 +54,34 @@ test('the report compares own posts with hashtag posts and leaves own posts out 
   assert.deepEqual([instagram.others.posts, instagram.others.views, instagram.others.atMinimum], [2, 5_200, 1]);
   assert.equal(instagram.others.emv, emv);
 });
+
+test('a news article gets its share of the outlet’s pageviews, then its tier’s typical share, then the standard figure', async () => {
+  const { articleViews, newsViewTable } = await import('../lib/news-views');
+  const outlet = (key: string, tier: number | null, audience: number | null, articlesPerMonth: number | null, more: { pagesPerVisit?: number; indiaShare?: number } = {}) =>
+    ({ key, tier, audience, articlesPerMonth, pagesPerVisit: more.pagesPerVisit ?? null, indiaShare: more.indiaShare ?? null });
+  assert.equal(Math.round(articleViews(outlet("a", 1, 59_500_000, 20_000, { pagesPerVisit: 2.03 }))!), 6_039);
+  assert.equal(articleViews(outlet('b', 1, 1_000_000, 1_000, { indiaShare: 25 })), 500, 'two pages a visit when unknown, India only when known');
+  assert.equal(articleViews(outlet('c', 1, 1_000_000, null)), null);
+  const table = newsViewTable([outlet('a', 1, 4_000_000, 1_000), outlet('b', 1, 1_000_000, 1_000), outlet('c', 1, null, null), outlet('d', 2, 9, null)]);
+  assert.deepEqual(table.viewsFor('a'), { views: 8_000, basis: 'outlet' });
+  assert.deepEqual(table.viewsFor('c'), { views: 5_000, basis: 'tier' }, 'the median of the measured tier 1 outlets');
+  assert.deepEqual(table.viewsFor('d'), { views: 5_000, basis: 'flat' });
+  assert.deepEqual(table.viewsFor('unrated'), { views: 5_000, basis: 'flat' });
+});
+
+test('media value counts each article with its outlet’s views', async () => {
+  const { getDb } = await import('../lib/db');
+  const { mentions, outlets, projects } = await import('../lib/db/schema');
+  const { emvReport } = await import('../lib/emv');
+  const db = await getDb();
+  const [project] = await db.insert(projects).values({ name: 'News value' }).returning();
+  await db.insert(outlets).values([{ key: 'mint', name: 'Mint', tier: 1, audience: 2_000_000, audienceSource: 'Test', articlesPerMonth: 1_000, articlesSource: 'Test' },
+    { key: 'the hindu', name: 'The Hindu', tier: 1 }]);
+  const article = (externalId: string, community: string) => ({ projectId: project.id, source: 'newsapi', kind: 'article' as const, externalId, content: externalId, community,
+    url: `https://example.com/${externalId}`, publishedAt: new Date(Date.now() - 60_000), sentiment: 'positive' });
+  await db.insert(mentions).values([article('measured', 'Mint'), article('tier', 'The Hindu'), article('unknown', 'Small Blog')]);
+  const report = await emvReport(project.id);
+  assert.deepEqual([report.news.outlet.articles, report.news.tier.articles, report.news.flat.articles], [1, 1, 1]);
+  assert.equal(report.impressions, 4_000 + 4_000 + 5_000);
+  assert.equal(report.emv, Math.round(13_000 / 1000 * 165));
+});
