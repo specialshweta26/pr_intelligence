@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import { booleanQuery, type Connector, type RawMention } from './types';
-import { collect, fetchText, stripHtml, truncate } from './util';
+import { collect, fetchText, stripHtml, truncate, publishedDate } from './util';
 
 type Locale = { hl: string; gl: string; ceid: string };
 
@@ -52,7 +52,7 @@ async function fetchFeed(query: string, loc: Locale, lang?: string): Promise<Raw
       content: truncate(stripHtml(String(it.description ?? '')) || title, 800),
       author: sourceName,
       community: sourceName,
-      publishedAt: it.pubDate ? new Date(it.pubDate) : new Date(),
+      publishedAt: publishedDate(it.pubDate),
       language: lang,
     } satisfies RawMention;
   }).filter((m) => m.title && !Number.isNaN(m.publishedAt.getTime()));

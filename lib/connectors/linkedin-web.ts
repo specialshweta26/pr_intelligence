@@ -1,6 +1,6 @@
 import type { Connector, RawMention } from './types';
 import { booleanQuery } from './types';
-import { truncate } from './util';
+import { publishedDate, truncate } from './util';
 import { cfg } from '@/lib/connector-config';
 
 // LinkedIn (web): post e articoli PUBBLICI di terzi trovati tramite l'indice di
@@ -23,6 +23,26 @@ function parseTitle(raw: string): { author?: string; title: string } {
   const m = raw.match(/^(.{2,80}?) (?:on|su|auf|en|sur) LinkedIn[:：]\s*(.*)$/i);
   if (m) return { author: m[1].trim(), title: m[2].trim() || m[1].trim() };
   return { title: raw.replace(/\s*[|–-]\s*LinkedIn\s*$/i, '').trim() };
+}
+
+/**
+ * When a LinkedIn post was made, read from its id: the first 41 bits of an activity, ugcPost or share id are
+ * the milliseconds since 1970. The search index often has no date, and the time it was found is not the date.
+ */
+export function linkedinPostDate(url: string): Date | null {
+  const match = decodeURIComponent(url).match(/(?:activity|ugcPost|share)[-:](\d{18,20})/);
+  if (!match) return null;
+  const ms = Number(BigInt(match[1]) / BigInt(4_194_304)); // the top 41 bits: shift right by 22
+  // LinkedIn began in 2003: anything outside its lifetime is not a post id.
+  return ms > Date.UTC(2003, 0, 1) && ms < Date.now() + 86_400_000 ? new Date(ms) : null;
+}
+
+/** Posts and articles only: job ads, profiles and company pages are not coverage. Tracking parameters removed, so one post is one item. */
+export function linkedinItemUrl(raw: string): string | null {
+  let url: URL;
+  try { url = new URL(raw); } catch { return null; }
+  if (!url.hostname.endsWith('linkedin.com') || !/^\/(posts|pulse|feed\/update)\//.test(url.pathname)) return null;
+  return `https://www.linkedin.com${url.pathname.replace(/\/$/, '')}`;
 }
 
 function rangeFrom(since?: Date) {
@@ -69,29 +89,24 @@ export const linkedinWeb: Connector = {
     }
     const data = JSON.parse(text) as { results?: TavilyResult[] };
 
-    return (data.results ?? [])
-      .filter((r) => {
-        try {
-          return Boolean(r.url) && new URL(r.url!).hostname.endsWith('linkedin.com');
-        } catch {
-          return false;
-        }
-      })
-      .map((r) => {
-        const { author, title } = parseTitle(r.title ?? '');
-        const pub = r.published_date ? new Date(r.published_date) : null;
-        return {
-          source: 'linkedin_web',
-          externalId: r.url!,
-          url: r.url!,
-          title: truncate(title, 300),
-          content: truncate(r.content ?? title, 800),
-          author,
-          authorHandle: author,
-          community: r.url!.includes('/pulse/') ? 'article' : 'post',
-          publishedAt: pub && !Number.isNaN(pub.getTime()) ? pub : new Date(),
-        } satisfies RawMention;
-      })
-      .filter((m) => m.content);
+    return (data.results ?? []).flatMap((r) => {
+      const url = r.url ? linkedinItemUrl(r.url) : null;
+      if (!url) return [];
+      const { author, title } = parseTitle(r.title ?? '');
+      // The post's own id first; then the index's date; with neither, no date, and collection leaves the item out.
+      const published = linkedinPostDate(url) ?? publishedDate(r.published_date);
+      const mention: RawMention = {
+        source: 'linkedin_web',
+        externalId: url,
+        url,
+        title: truncate(title, 300),
+        content: truncate(r.content ?? title, 800),
+        author,
+        authorHandle: author,
+        community: url.includes('/pulse/') ? 'article' : 'post',
+        publishedAt: published,
+      };
+      return mention.content ? [mention] : [];
+    });
   },
 };

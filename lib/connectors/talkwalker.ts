@@ -1,5 +1,5 @@
 import type { Connector, ListeningQuery, RawMention } from './types';
-import { truncate } from './util';
+import { truncate, publishedDate } from './util';
 import { cfg } from '@/lib/connector-config';
 
 // ---------------------------------------------------------------------------
@@ -83,7 +83,7 @@ export function mapDocument(doc: TalkwalkerDoc): RawMention | null {
     author: author.name ?? author.short_name ?? source.name,
     authorHandle: author.short_name,
     community: source.name,
-    publishedAt: doc.published ? new Date(doc.published) : new Date(),
+    publishedAt: publishedDate(doc.published),
     language: doc.lang,
     country: source.world_data?.country,
     // Talkwalker dà engagement e reach già aggregati: non si sa da quali

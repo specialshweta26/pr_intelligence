@@ -13,7 +13,13 @@ import { QUEUES, beat, closeStaleRuns, getBoss, markRun, openRuns, queueHashtags
 // are not asked by two brands at once. It runs inside the web app on a single computer, or alone in its
 // own container (npm run worker) when the web app is started with WORKER=external.
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 300);
+/** The reason, with the database's own when a query failed (drizzle puts it in `cause`; its message only repeats the query). */
+const message = (error: unknown) => {
+  if (!(error instanceof Error)) return String(error).slice(0, 300);
+  const cause = error.cause instanceof Error ? error.cause.message : null;
+  const text = cause && error.message.startsWith('Failed query') ? `Database: ${cause}` : error.message;
+  return text.slice(0, 300);
+};
 
 async function brand(projectId: number) {
   const [project] = await (await getDb()).select().from(projects).where(eq(projects.id, projectId));

@@ -642,8 +642,19 @@ export async function getMeta<T>(key: string): Promise<T | null> {
   return rows.length ? (rows[0].value as T) : null;
 }
 
-export async function setMeta(key: string, value: unknown) {
+/** Strings inside a stored value made safe for Postgres JSON: a lone half of an emoji or a null character makes the whole save fail. */
+function storable(value: unknown): unknown {
+  if (typeof value === 'string') return value.toWellFormed().replace(/\u0000/g, '');
+  if (Array.isArray(value)) return value.map(storable);
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, storable(entry)]));
+  }
+  return value;
+}
+
+export async function setMeta(key: string, raw: unknown) {
   const db = await getDb();
+  const value = storable(raw);
   await db.insert(schema.meta).values({ key, value })
     .onConflictDoUpdate({ target: schema.meta.key, set: { value } });
 }

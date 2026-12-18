@@ -5,6 +5,8 @@ const INSTANCES = ['mastodon.social', 'mastodon.uno'];
 
 type Status = {
   id: string; url: string; content: string; created_at: string; language?: string;
+  /** The post's own address, the same on every server; `id` is each server's own number. */
+  uri?: string;
   account: { acct: string; display_name?: string };
   favourites_count: number; reblogs_count: number; replies_count: number;
 };
@@ -15,7 +17,8 @@ async function tagTimeline(instance: string, tag: string): Promise<RawMention[]>
   if (!Array.isArray(statuses)) return [];
   return statuses.map((s) => ({
     source: 'mastodon',
-    externalId: `${instance}:${s.id}`,
+    // One post read through two servers is one post.
+    externalId: s.uri || s.url || `${instance}:${s.id}`,
     url: s.url,
     content: truncate(stripHtml(s.content), 1000),
     author: s.account.display_name || s.account.acct,

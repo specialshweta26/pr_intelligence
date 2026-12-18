@@ -1,5 +1,5 @@
 import type { Connector, RawMention } from './types';
-import { truncate } from './util';
+import { truncate, publishedDate } from './util';
 import { cfg } from '@/lib/connector-config';
 
 // TikTok Research API (accesso su approvazione, riservato a ricerca/business).
@@ -69,7 +69,7 @@ export const tiktok: Connector = {
       content: truncate(v.video_description ?? '', 1000),
       author: v.username,
       authorHandle: v.username ? `@${v.username}` : undefined,
-      publishedAt: v.create_time ? new Date(v.create_time * 1000) : new Date(),
+      publishedAt: publishedDate(v.create_time ? v.create_time * 1000 : null),
       engagement: {
         likes: v.like_count ?? 0,
         comments: v.comment_count ?? 0,

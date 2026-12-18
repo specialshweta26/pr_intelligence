@@ -1,5 +1,5 @@
 import type { Connector, RawMention } from './types';
-import { collect, fetchJson, stripHtml, truncate } from './util';
+import { collect, fetchJson, stripHtml, truncate, publishedDate } from './util';
 import { cfg } from '@/lib/connector-config';
 
 // Facebook via Meta Graph API: post delle pagine collegate al token
@@ -26,7 +26,7 @@ async function pagePosts(pageId: string): Promise<RawMention[]> {
     url: p.permalink_url,
     content: truncate(stripHtml(p.message ?? ''), 1200),
     community: `pagina ${pageId.trim()}`,
-    publishedAt: p.created_time ? new Date(p.created_time) : new Date(),
+    publishedAt: publishedDate(p.created_time),
     engagement: {
       likes: p.reactions?.summary?.total_count,
       comments: p.comments?.summary?.total_count,

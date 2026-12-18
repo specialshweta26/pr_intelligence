@@ -1,5 +1,5 @@
 import type { Connector, RawMention } from './types';
-import { fetchJson, truncate } from './util';
+import { fetchJson, truncate, publishedDate } from './util';
 import { cfg } from '@/lib/connector-config';
 import { normalizeInstagramHashtags } from '@/lib/instagram-watchlist';
 import { instagramFormat } from '@/lib/instagram-formats';
@@ -56,7 +56,7 @@ function toMention(media: IgMedia, tag: string): RawMention[] {
     source: 'instagram', externalId: media.id, url: media.permalink,
     instagramFormat: format === 'unknown' ? undefined : format,
     content: truncate(caption, 1000), community: `#${tag}`,
-    publishedAt: media.timestamp ? new Date(media.timestamp) : new Date(),
+    publishedAt: publishedDate(media.timestamp),
     engagement: { likes: media.like_count, comments: media.comments_count },
   }];
 }

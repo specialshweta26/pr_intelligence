@@ -181,3 +181,63 @@ test('migrations are recorded once and a second run changes nothing', async () =
   const recorded = await db.execute(sql`SELECT version FROM schema_migrations ORDER BY version`);
   assert.deepEqual((recorded.rows as { version: number }[]).map((row) => Number(row.version)), MIGRATIONS.map(({ version }) => version));
 });
+
+test('LinkedIn posts are dated from their id; job ads and tracking links are left out', async () => {
+  const { linkedinItemUrl, linkedinPostDate } = await import('../lib/connectors/linkedin-web');
+  const post = linkedinItemUrl('https://in.linkedin.com/posts/someone_hoka-activity-7538547100000000000-abcd/?utm_source=share');
+  assert.equal(post, 'https://www.linkedin.com/posts/someone_hoka-activity-7538547100000000000-abcd');
+  assert.equal(linkedinPostDate(post!)?.toISOString().slice(0, 10), '2026-12-15');
+  assert.equal(linkedinPostDate('https://www.linkedin.com/feed/update/urn:li:activity:7536413000000000000')?.toISOString().slice(0, 10), '2026-12-09');
+  assert.equal(linkedinItemUrl('https://www.linkedin.com/jobs/view/sales-associate-hoka-at-hoka-4499808696?refId=x'), null);
+  assert.equal(linkedinItemUrl('https://www.linkedin.com/in/someone'), null);
+  assert.equal(linkedinPostDate('https://www.linkedin.com/pulse/brand-index-july-2026-r2u4c'), null, 'an article has no date in its address');
+  const { publishedDate } = await import('../lib/connectors/util');
+  assert.ok(Number.isNaN(publishedDate(undefined).getTime()), 'no date is not today');
+});
+
+test('one person pasting the same comment on several posts is kept once, with the other posts listed', async () => {
+  const { getDb } = await import('../lib/db');
+  const { projects, instagramAudienceItems } = await import('../lib/db/schema');
+  const { saveInstagramAudienceItems } = await import('../lib/instagram-audience');
+  const db = await getDb();
+  const [project] = await db.insert(projects).values({ name: 'Repeats', keywords: ['x'], languages: ['en'] }).returning();
+  const text = 'Not having sizes 13/14 here is an embarrassment, I will be unsubscribing from this brand.';
+  const at = (minute: number) => `2026-12-18T05:${String(minute).padStart(2, '0')}:00Z`;
+  const now = new Date('2026-12-18T06:00:00Z');
+  await saveInstagramAudienceItems(project.id, 'acct', [
+    { id: 'c1', source: 'comment', text, author: 'msarthi', timestamp: at(9), mediaId: 'm1' },
+    { id: 'c2', source: 'comment', text: `${text.toUpperCase()}  `, author: 'MSarthi', timestamp: at(10), mediaId: 'm2' },
+    { id: 'c3', source: 'comment', text: 'Love these shoes!', author: 'msarthi', timestamp: at(11), mediaId: 'm3' },
+    { id: 'c4', source: 'comment', text, author: 'someone_else', timestamp: at(12), mediaId: 'm4' },
+  ], now);
+  // A later refresh brings a third copy; the copies already saved stay out.
+  await saveInstagramAudienceItems(project.id, 'acct', [{ id: 'c5', source: 'comment', text, author: 'msarthi', timestamp: at(20), mediaId: 'm5' }], now);
+  const rows = await db.select().from(instagramAudienceItems).where(eq(instagramAudienceItems.projectId, project.id));
+  assert.equal(rows.length, 3, 'the repeated comment once, the short one, and the other person');
+  const kept = rows.find((row) => row.mediaId === 'm1')!;
+  assert.deepEqual((kept.details as { repeats: { mediaId: string }[] }).repeats.map(({ mediaId }) => mediaId), ['m2', 'm5']);
+});
+
+test('a source refusing every request is paused; one that answers is not', async () => {
+  const { updatePauses, sourcePauses, PAUSE_MS } = await import('../lib/source-cursors');
+  const now = new Date('2026-12-18T06:00:00Z');
+  await updatePauses(new Map([
+    ['gdelt', { ok: false, errors: ['GDELT is rate limited (HTTP 429).', 'GDELT request timed out.'] }],
+    ['newsapi', { ok: false, errors: ['NewsAPI rejected the key'] }],
+    ['youtube', { ok: true, errors: [] }],
+  ]), now);
+  const pauses = await sourcePauses(now);
+  assert.deepEqual(Object.keys(pauses), ['gdelt']);
+  assert.equal(Date.parse(pauses.gdelt.until), now.getTime() + PAUSE_MS);
+  assert.deepEqual(await sourcePauses(new Date(now.getTime() + PAUSE_MS + 1)), {}, 'the pause ends');
+});
+
+test('shortened text never ends in half an emoji, and stored values accept any caption', async () => {
+  const { truncate } = await import('../lib/connectors/util');
+  const short = truncate(`${'a'.repeat(8)}🎄🔥 and more`, 10);
+  assert.equal(short, `${'a'.repeat(8)}…`);
+  assert.equal(short.isWellFormed(), true);
+  const { setMeta, getMeta } = await import('../lib/db');
+  await setMeta('caption_check', { caption: `half ${'🔥'.slice(0, 1)} emoji\u0000` });
+  assert.deepEqual(await getMeta('caption_check'), { caption: 'half � emoji' });
+});

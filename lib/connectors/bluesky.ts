@@ -1,5 +1,5 @@
 import type { Connector, RawMention } from './types';
-import { collect, fetchJson, truncate } from './util';
+import { collect, fetchJson, truncate, publishedDate } from './util';
 
 type BskyPost = {
   uri: string;
@@ -32,7 +32,7 @@ async function search(keyword: string, since?: Date): Promise<RawMention[]> {
       content: truncate(p.record.text ?? '', 1000),
       author: p.author.displayName || p.author.handle,
       authorHandle: `@${p.author.handle}`,
-      publishedAt: p.record.createdAt ? new Date(p.record.createdAt) : new Date(),
+      publishedAt: publishedDate(p.record.createdAt),
       language: p.record.langs?.[0]?.slice(0, 2),
       engagement: {
         likes: p.likeCount ?? 0,

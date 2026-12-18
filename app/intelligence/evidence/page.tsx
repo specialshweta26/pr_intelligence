@@ -68,6 +68,7 @@ export default async function IntelligenceEvidencePage({ searchParams }: { searc
                 {spoken ? <p className="max-w-lg whitespace-pre-line break-words">{spoken}</p> : url && row.kind !== 'audience' ? <a className="text-sky-300 hover:underline" href={url} target="_blank" rel="noreferrer">{headline}</a> : headline}
                 {spoken || row.preview && repeats(headline, row.preview) ? null : row.preview ? <p className="mt-1 max-w-lg text-xs font-normal leading-relaxed text-slate-400">{row.preview}</p>
                   : row.kind === 'audience' && <p className="mt-1 text-xs font-normal text-slate-400">{row.channel === 'dm' ? 'Direct messages are private, so Agilitas Brand Intelligence does not save their text.' : row.channel === 'tag' ? 'This post has no caption.' : 'The text of this older item was not saved.'}</p>}
+                {Number(row.repeats) > 0 && <p className="mt-1 text-xs font-normal text-amber-200">The same person left this comment on {Number(row.repeats)} other post{Number(row.repeats) === 1 ? '' : 's'}: counted once.</p>}
                 {url && <a className="mt-1 inline-block text-xs font-normal text-sky-300 hover:underline" href={url} target="_blank" rel="noreferrer">{row.channel === 'tag' ? 'Open tagged post' : row.kind === 'audience' ? 'Open parent post' : 'Open source'} ↗</a>}
                 {row.interactions != null && <p className="mt-1 text-xs font-normal text-slate-400">{integer.format(row.interactions)} reported interactions</p>}
               </th>

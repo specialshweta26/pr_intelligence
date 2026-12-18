@@ -1,6 +1,6 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import type { Connector, RawMention } from './types';
-import { fetchText, stripHtml, truncate } from './util';
+import { fetchText, stripHtml, truncate, publishedDate } from './util';
 import { MAX_PROJECT_FEEDS } from '@/lib/feed-registry';
 
 // Feed RSS/Atom personalizzati: qualsiasi sito che espone un feed
@@ -64,7 +64,7 @@ async function fetchFeed(url: string): Promise<RawMention[]> {
       content: truncate(body || title, 1000),
       author: byline && !byline.includes('@') ? byline : undefined,
       community: googleNews ? text(it.source) || feedTitle : feedTitle,
-      publishedAt: date ? new Date(date) : new Date(),
+      publishedAt: publishedDate(date),
     } satisfies RawMention;
   }).filter((m) => m.title && !Number.isNaN(m.publishedAt.getTime()));
 }

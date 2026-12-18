@@ -41,8 +41,26 @@ export function stripHtml(html: string): string {
     .trim();
 }
 
+/**
+ * A publish date read from a source. Missing or unreadable → an invalid date, which collection drops:
+ * an item dated the moment it was collected would show an old post as today's.
+ */
+export function publishedDate(value: string | number | Date | null | undefined): Date {
+  if (value === null || value === undefined || value === '') return new Date(Number.NaN);
+  return new Date(value);
+}
+
+/** Shorten text without cutting an emoji in half: half an emoji cannot be stored in the database's JSON. */
 export function truncate(s: string, n: number): string {
-  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+  if (s.length <= n) return s;
+  let cut = s.slice(0, n - 1);
+  if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
+  return `${cut}…`;
+}
+
+/** Text Postgres accepts: no half emoji (from text cut elsewhere) and no null characters. */
+export function storableText(s: string): string {
+  return s.toWellFormed().replace(/\u0000/g, '');
 }
 
 /** Esegue una lista di fetch in parallelo ignorando i singoli fallimenti. */

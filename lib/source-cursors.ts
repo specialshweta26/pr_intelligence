@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { getDb } from '@/lib/db';
+import { getDb, getMeta, setMeta } from '@/lib/db';
 import { sourceCursors } from '@/lib/db/schema';
 
 // Where each source stopped, for each brand and search term. A source that accepts a start date is asked only
@@ -56,4 +56,28 @@ export async function cursorSummary(projectId: number) {
     lastTry: sql<Date | null>`max(${sourceCursors.lastTryAt})`.mapWith(asDate), failing: sql<number>`count(*) filter (where ${sourceCursors.lastError} is not null)`.mapWith(Number),
     error: sql<string | null>`(array_agg(${sourceCursors.lastError} order by ${sourceCursors.lastTryAt} desc) filter (where ${sourceCursors.lastError} is not null))[1]`,
   }).from(sourceCursors).where(and(eq(sourceCursors.projectId, projectId))).groupBy(sourceCursors.source);
+}
+
+/** A source that refuses every request (rate limit, timeout, quota) is left alone for this long, instead of making each refresh wait for it. */
+export const PAUSE_MS = 6 * 3600_000;
+const PAUSES_KEY = 'source_pauses';
+const REFUSED = /\b429\b|rate.?limit|timed? ?out|timeout|quota|too many requests|tokens are used up/i;
+export type SourcePauses = Record<string, { until: string; reason: string }>;
+
+export async function sourcePauses(now = new Date()): Promise<SourcePauses> {
+  const pauses = (await getMeta<SourcePauses>(PAUSES_KEY)) ?? {};
+  return Object.fromEntries(Object.entries(pauses).filter(([, pause]) => Date.parse(pause.until) > now.getTime()));
+}
+
+/** After a refresh: pause a source whose every request was refused; lift the pause of one that answered. */
+export async function updatePauses(outcomes: Map<string, { ok: boolean; errors: string[] }>, now = new Date()) {
+  const pauses = await sourcePauses(now);
+  for (const [source, { ok, errors }] of outcomes) {
+    if (ok) delete pauses[source];
+    else if (errors.length && errors.every((error) => REFUSED.test(error))) {
+      pauses[source] = { until: new Date(now.getTime() + PAUSE_MS).toISOString(), reason: errors[0].slice(0, 200) };
+    }
+  }
+  await setMeta(PAUSES_KEY, pauses);
+  return pauses;
 }

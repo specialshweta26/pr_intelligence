@@ -1,5 +1,5 @@
 import type { Connector, RawMention } from './types';
-import { collect, fetchText, stripHtml, truncate } from './util';
+import { collect, fetchText, stripHtml, truncate, publishedDate } from './util';
 
 // Canali Telegram pubblici via anteprima web t.me/s/<canale> (nessuna chiave).
 // Modello "watchlist": si monitorano i canali elencati nel progetto, quindi
@@ -42,7 +42,7 @@ function parseChannel(html: string, channel: string): RawMention[] {
       author: authorMatch ? stripHtml(authorMatch[1]) : channel,
       authorHandle: `@${channel}`,
       community: `@${channel}`,
-      publishedAt: timeMatch ? new Date(timeMatch[1]) : new Date(),
+      publishedAt: publishedDate(timeMatch?.[1]),
       engagement: { views },
       reach: views,
     });

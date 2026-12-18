@@ -1,5 +1,5 @@
 import type { Connector, RawMention } from './types';
-import { truncate } from './util';
+import { truncate, publishedDate } from './util';
 import { cfg } from '@/lib/connector-config';
 
 // LinkedIn Community Management API: post della propria pagina aziendale
@@ -38,7 +38,7 @@ export const linkedin: Connector = {
       url: `https://www.linkedin.com/feed/update/${p.id}`,
       content: truncate(p.commentary ?? '', 1200),
       community: 'pagina aziendale',
-      publishedAt: p.publishedAt ? new Date(p.publishedAt) : new Date(),
+      publishedAt: publishedDate(p.publishedAt),
     } satisfies RawMention)).filter((m) => m.content);
   },
 };

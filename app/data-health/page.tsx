@@ -5,7 +5,7 @@ import { getDb, getMeta } from '@/lib/db';
 import { mentions } from '@/lib/db/schema';
 import { analysisStatusKey } from '@/lib/pipeline';
 import { openRuns, queueEnabled, recentRuns, workerHeartbeatKey } from '@/lib/queue';
-import { CATCH_UP_DAYS, cursorSummary } from '@/lib/source-cursors';
+import { CATCH_UP_DAYS, cursorSummary, sourcePauses } from '@/lib/source-cursors';
 import { sourceLabel } from '@/lib/source-label';
 
 export const metadata = { title: 'Data health' };
@@ -54,7 +54,7 @@ export default async function DataHealthPage() {
   const now = Date.now();
   const queued = queueEnabled();
   const since30 = new Date(now - 30 * DAY);
-  const [sources, runs, open, heartbeat, analysis, [pending], perDay, perSource] = await Promise.all([
+  const [sources, runs, open, heartbeat, analysis, [pending], perDay, perSource, pauses] = await Promise.all([
     cursorSummary(project.id),
     queued ? recentRuns(project.id) : Promise.resolve([]),
     queued ? openRuns() : Promise.resolve([]),
@@ -65,6 +65,7 @@ export default async function DataHealthPage() {
       .from(mentions).where(and(eq(mentions.projectId, project.id), gte(mentions.publishedAt, since30))).groupBy(sql`1`),
     db.select({ source: mentions.source, n: sql<number>`count(*)`.mapWith(Number), latest: sql<Date | null>`max(${mentions.publishedAt})` })
       .from(mentions).where(and(eq(mentions.projectId, project.id), gte(mentions.publishedAt, new Date(now - 7 * DAY)))).groupBy(mentions.source),
+    sourcePauses(),
   ]);
   const week = new Map(perSource.map((row) => [row.source, row]));
   const workerAlive = heartbeat && now - Date.parse(heartbeat) < 35 * 60_000;
@@ -93,7 +94,8 @@ export default async function DataHealthPage() {
       <h2 className="text-sm font-semibold">Sources</h2>
       <p className="mb-3 mt-1 text-xs text-slate-400">
         Each source remembers when it last read each search term successfully. The next refresh asks only for what came after that,
-        with two hours of overlap. A term never read, or a source off for a long time, catches up the last {CATCH_UP_DAYS} days where the source allows it
+        with two hours of overlap. A source that refuses every request (rate limit, timeout) is paused for six hours.
+        Items a source gives without a publish date are left out, rather than dated the day they were found. A term never read, or a source off for a long time, catches up the last {CATCH_UP_DAYS} days where the source allows it
         (NewsAPI and NewsAPI.ai reach about a month back; Newsdata only gives the latest).
       </p>
       {rows.length ? <table className="w-full min-w-[760px] text-left text-sm">
@@ -111,7 +113,10 @@ export default async function DataHealthPage() {
               <td className={`pr-3 ${behind ? 'text-amber-300' : 'text-slate-300'}`} title={show(row.oldestOk)}>{ago(row.oldestOk, now)}{behind && ' — will catch up'}</td>
               <td className={`pr-3 ${row.failing ? 'text-rose-300' : 'text-slate-300'}`}>{row.failing} of {row.terms}</td>
               <td className="pr-3 text-slate-300">{(week.get(row.source)?.n ?? 0).toLocaleString('en-IN')}</td>
-              <td className="max-w-[360px] break-words text-xs text-slate-400">{row.error ?? '—'}</td>
+              <td className="max-w-[360px] break-words text-xs text-slate-400">
+                {pauses[row.source] && <span className="block text-amber-300">Paused until {show(pauses[row.source].until)}: it refused every request. It catches up when back.</span>}
+                {row.error ?? (pauses[row.source] ? '' : '—')}
+              </td>
             </tr>;
           })}
         </tbody>

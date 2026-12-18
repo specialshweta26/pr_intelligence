@@ -104,12 +104,13 @@ function collection({ project, scope, instagramAccounts, homeAccounts, withoutDi
         then (coalesce(${likes}, 0) + coalesce(${comments}, 0) + coalesce(${shares}, 0))::float8 end as interactions,
       ${mentions.sentimentScore}::float8 as polarity, ${placedSql(project.marketMode)} as placed,
       case when ${mentions.url} ~* '^https?://' then regexp_replace(${mentions.url}, '#.*$', '')
-        else ${mentions.source} || ':' || ${mentions.externalId} end as identity
+        else ${mentions.source} || ':' || ${mentions.externalId} end as identity,
+      0 as repeats
     from ${mentions} where ${projectCoverage(project, 'all').where}
     order by ${mentions.kind}, identity, ${mentions.fetchedAt}, ${mentions.id}
   ), collected as (
     select item_id, mention_id, kind, community, platform, channel, title, body, author, url,
-      parent_media_id, account_id, published_at, collected_at, country, language, sentiment, topics, aspects, format, interactions, polarity, placed
+      parent_media_id, account_id, published_at, collected_at, country, language, sentiment, topics, aspects, format, interactions, polarity, placed, repeats
     from public_records
     ${instagramAccounts?.length ? sql`union all
       (select distinct on (${instagramAudienceItems.itemKey}) ${instagramAudienceItems.itemKey},
@@ -118,7 +119,8 @@ function collection({ project, scope, instagramAccounts, homeAccounts, withoutDi
         null::timestamptz, null::text, null::text, ${instagramAudienceItems.sentiment},
         coalesce((select jsonb_agg(distinct label->>'name') from jsonb_array_elements(${instagramAudienceItems.topics}) as label), '[]'::jsonb),
         ${instagramAudienceItems.topics}, ${instagramAudienceItems.format}, null::float8, null::float8,
-        ${placedAudienceSql(sql`${instagramAudienceItems.accountId}`, homeAccounts ?? [], project.marketMode)}
+        ${placedAudienceSql(sql`${instagramAudienceItems.accountId}`, homeAccounts ?? [], project.marketMode)},
+        coalesce(jsonb_array_length(${instagramAudienceItems.details}->'repeats'), 0)
       from ${instagramAudienceItems} where ${instagramAudienceItems.projectId} = ${project.id}
         and ${instagramAudienceItems.accountId} in (${sql.join(instagramAccounts.map((id) => sql`${id}`), sql`, `)})
       order by ${instagramAudienceItems.itemKey}, (${instagramAudienceItems.format} = 'unknown'), ${instagramAudienceItems.accountId})` : sql``}
@@ -250,6 +252,8 @@ export async function hasBaseline({ project, scope }: IntelligenceContext) {
 export type IntelligenceEvidenceRow = {
   item_id: string; kind: 'article' | 'post' | 'audience'; platform: string; channel: string;
   title: string | null; preview: string | null; author: string | null; community: string | null; url: string | null; parent_media_id: string | null;
+  /** Other posts the same person left this same comment on. */
+  repeats: number;
   published_at: Date | string; collected_at: Date | string | null; country: string | null; language: string | null;
   sentiment: string; topics: string[]; format: string | null; interactions: number | null; polarity: number | null;
   mention_id: number | null; market: string; basis: string;
@@ -276,7 +280,7 @@ export async function getIntelligenceEvidence(context: IntelligenceContext, opti
     where ${between(from.toISOString(), to.toISOString())}${metric ? sql` and (${metric.filter})` : sql``})`;
   const [result, counts] = await Promise.all([
     db.execute(sql`${cte} select item_id, kind, platform, channel, title, left(body, case when kind = 'audience' then 4000 else 360 end) as preview, author, community, url,
-        parent_media_id, published_at, collected_at, country, language, sentiment, topics, format, interactions, polarity, mention_id, market, basis
+        parent_media_id, published_at, collected_at, country, language, sentiment, topics, format, interactions, polarity, mention_id, market, basis, repeats
       from evidence order by activity_at desc, kind, item_id limit ${pageSize} offset ${(options.page - 1) * pageSize}`),
     db.execute(sql`${cte} select count(*)::int as total, ${metric ? metric.measure : sql`count(*)::int`}::float8 as value from evidence`),
   ]);

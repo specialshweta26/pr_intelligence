@@ -17,7 +17,9 @@ type Message = { id: string; message?: string; created_time?: string; from?: { i
 type Page = { id: string; access_token?: string; instagram_business_account?: { id?: string } };
 type Conversation = { id: string };
 /** A post by someone else. Meta leaves out the likes when its author hides them. */
-export type TaggedDetails = { url?: string; likes?: number; comments?: number; format?: InstagramFormat };
+export type TaggedDetails = { url?: string; likes?: number; comments?: number; format?: InstagramFormat;
+  /** The same comment by the same person on other posts, kept as one comment (see `collapseRepeats`). */
+  repeats?: { mediaId?: string; at: string }[] };
 export type AudienceItem = { details?: TaggedDetails; author?: string; id: string; source: AudienceSource; text?: string; timestamp?: string; format?: InstagramFormat; mediaId?: string; mediaCaption?: boolean };
 const commentFields = 'id,text,timestamp,username,from';
 const historyDays = 90;
@@ -61,7 +63,7 @@ export async function saveInstagramAudienceItems(projectId: number, accountId: s
     });
   }
   const db = await getDb();
-  const unique = [...rows.values()];
+  const unique = await collapseRepeats(projectId, accountId, [...rows.values()]);
   for (let index = 0; index < unique.length; index += 250) {
     await db.insert(instagramAudienceItems).values(unique.slice(index, index + 250)).onConflictDoUpdate({
       target: [instagramAudienceItems.projectId, instagramAudienceItems.accountId, instagramAudienceItems.itemKey],
@@ -77,6 +79,72 @@ export async function saveInstagramAudienceItems(projectId: number, accountId: s
     });
   }
   return unique;
+}
+
+type AudienceRow = typeof instagramAudienceItems.$inferInsert;
+/** Long enough to be one message pasted around, not a short reaction many people write. */
+const REPEAT_MIN_LENGTH = 40;
+const REPEAT_WINDOW_MS = 7 * 86_400_000;
+const repeatKey = (row: Pick<AudienceRow, 'source' | 'author' | 'body'>) => {
+  const text = row.body?.toLowerCase().replace(/\s+/g, ' ').trim() ?? '';
+  if (!['comment', 'reply'].includes(row.source) || !row.author || text.length < REPEAT_MIN_LENGTH) return null;
+  return `${row.author.toLowerCase()}\n${text}`;
+};
+
+/**
+ * One person pasting the same comment on several posts is one piece of feedback, not several: it would otherwise
+ * count, and show, once per post. The first copy stays, with the others listed in `details.repeats`; later copies
+ * within 7 days are not kept. Comments already saved count too, so a refresh never brings the copies back.
+ */
+export async function collapseRepeats(projectId: number, accountId: string, incoming: AudienceRow[]) {
+  const keyed = incoming.filter((row) => repeatKey(row));
+  if (!keyed.length) return incoming;
+  const db = await getDb();
+  const authors = [...new Set(keyed.map((row) => row.author!.toLowerCase()))];
+  const saved = await db.select().from(instagramAudienceItems).where(and(eq(instagramAudienceItems.projectId, projectId),
+    eq(instagramAudienceItems.accountId, accountId), inArray(sql`lower(${instagramAudienceItems.author})`, authors)));
+  const incomingKeys = new Set(incoming.map((row) => row.itemKey));
+  const groups = new Map<string, AudienceRow[]>();
+  for (const row of [...saved.filter((row) => !incomingKeys.has(row.itemKey)), ...keyed]) {
+    const key = repeatKey(row);
+    if (key) groups.set(key, [...groups.get(key) ?? [], row]);
+  }
+  const dropped = new Set<string>();
+  const keepers = new Map<string, AudienceRow>();
+  for (const group of groups.values()) {
+    group.sort((a, b) => new Date(a.publishedAt!).getTime() - new Date(b.publishedAt!).getTime() || a.itemKey!.localeCompare(b.itemKey!));
+    let first: AudienceRow | null = null;
+    for (const row of group) {
+      if (!first || new Date(row.publishedAt!).getTime() - new Date(first.publishedAt!).getTime() > REPEAT_WINDOW_MS) {
+        first = row;
+        // A first copy saved before keeps the copies it already listed.
+        first.details = { ...(first.details as TaggedDetails | null), repeats: [...((first.details as TaggedDetails | null)?.repeats ?? [])] };
+        keepers.set(first.itemKey!, first);
+        continue;
+      }
+      const repeats = (first.details as TaggedDetails).repeats!;
+      const at = new Date(row.publishedAt!).toISOString();
+      if (!repeats.some((seen) => seen.mediaId === (row.mediaId ?? undefined) && seen.at === at)) repeats.push({ mediaId: row.mediaId ?? undefined, at });
+      dropped.add(row.itemKey!);
+    }
+  }
+  for (const keeper of keepers.values()) {
+    const details = keeper.details as TaggedDetails;
+    if (!details.repeats?.length) delete details.repeats;
+    keeper.details = Object.keys(details).length ? details : null;
+  }
+  // Copies saved before are removed; first copies saved before get their list of repeats.
+  const savedCopies = saved.filter((row) => dropped.has(row.itemKey)).map((row) => row.itemKey);
+  if (savedCopies.length) {
+    await db.delete(instagramAudienceItems).where(and(eq(instagramAudienceItems.projectId, projectId),
+      eq(instagramAudienceItems.accountId, accountId), inArray(instagramAudienceItems.itemKey, savedCopies)));
+  }
+  for (const keeper of keepers.values()) {
+    if (incomingKeys.has(keeper.itemKey!)) continue;
+    await db.update(instagramAudienceItems).set({ details: keeper.details ?? null }).where(and(eq(instagramAudienceItems.projectId, projectId),
+      eq(instagramAudienceItems.accountId, accountId), eq(instagramAudienceItems.itemKey, keeper.itemKey!)));
+  }
+  return incoming.filter((row) => !dropped.has(row.itemKey!));
 }
 
 async function readEdge<T>(token: string, path: string, params: Record<string, string | number>, limit: number) {

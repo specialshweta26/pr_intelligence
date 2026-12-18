@@ -15,7 +15,8 @@ import {
   type InstagramHashtagResult, type InstagramWatchlistReport,
 } from '@/lib/instagram-watchlist';
 import { setTelegramChannels } from '@/lib/connectors/telegram';
-import { readCursors, saveCursors, sinceFor } from '@/lib/source-cursors';
+import { readCursors, saveCursors, sinceFor, sourcePauses, updatePauses } from '@/lib/source-cursors';
+import { truncate } from '@/lib/connectors/util';
 import { hydrateConnectorCredentials } from '@/lib/connector-credentials';
 import type { RawMention, ListeningQuery } from '@/lib/connectors/types';
 import { compilePlan, matchesQuery, queriesMatching, validatePlan, type CompiledQuery } from '@/lib/query-plan';
@@ -284,6 +285,10 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
     .filter((c) => c.enabled())
     .filter((c) => (project.mode === 'talkwalker' ? c.id === 'talkwalker' : c.id !== 'talkwalker'))
     .filter((c) => !hashtagsOnly || c === instagram);
+  // A source refusing every request is skipped for a few hours: its resume point stays, so it catches up when back.
+  const paused = await sourcePauses();
+  if (Object.keys(paused).length) console.log(`[ingest] paused: ${Object.keys(paused).join(', ')}`);
+  enabled = enabled.filter((c) => !paused[c.id]);
 
   if (project.mode === 'talkwalker' && !hashtagsOnly) {
     const budget = talkwalkerDailyBudget();
@@ -412,6 +417,15 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
   const cursors = await readCursors(project.id);
   // Instagram hashtags keep their own resume point, in the watchlist report.
   const results = await runJobs(jobs, (job) => job.instagram ? undefined : sinceFor(cursors, job.connectorId, job.terms, startedAt));
+  const outcomes = new Map<string, { ok: boolean; errors: string[] }>();
+  for (const { job, error } of results) {
+    if (job.instagram) continue;
+    const outcome = outcomes.get(job.connectorId) ?? { ok: false, errors: [] };
+    if (error === undefined) outcome.ok = true;
+    else outcome.errors.push(String((error as { message?: string })?.message ?? error));
+    outcomes.set(job.connectorId, outcome);
+  }
+  await updatePauses(outcomes);
   for (const { job, mentions: found, error } of results) {
     await saveCursors(project.id, job.connectorId, job.terms, { ok: error === undefined, startedAt, count: found.length,
       error: error === undefined ? undefined : String((error as { message?: string })?.message ?? error) });
@@ -535,7 +549,7 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
       job.instagram.examples = deduped
         .filter(({ url }) => /^https:\/\/(?:www\.)?instagram\.com\//i.test(url ?? ''))
         .slice(0, 3)
-        .map(({ url, content }) => ({ url: url!, caption: content.length > 140 ? `${content.slice(0, 137)}…` : content }));
+        .map(({ url, content }) => ({ url: url!, caption: truncate(content, 140) }));
     }
     inserted += count;
     agg.set(job.connectorId, { ok: true, count: prevAgg.count + count });

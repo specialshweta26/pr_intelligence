@@ -1,5 +1,5 @@
 import type { Connector, RawMention } from './types';
-import { truncate } from './util';
+import { truncate, publishedDate } from './util';
 import { cfg } from '@/lib/connector-config';
 
 // NewsAPI.org: aggregatore di ~150.000 testate con ricerca full-text booleana.
@@ -58,7 +58,7 @@ export const newsapi: Connector = {
       content: truncate(a.description ?? a.title ?? '', 800),
       author: a.author,
       community: a.source?.name,
-      publishedAt: a.publishedAt ? new Date(a.publishedAt) : new Date(),
+      publishedAt: publishedDate(a.publishedAt),
       language: lang,
     } satisfies RawMention)).filter((m) => m.title);
   },

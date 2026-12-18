@@ -95,7 +95,7 @@ function queuedSearch(url: string, transport: GdeltTransport) {
 function parseSeenDate(s: string): Date {
   // Formato: 20260701T063000Z
   const m = s?.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
-  if (!m) return new Date();
+  if (!m) return new Date(Number.NaN);
   return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
 }
 
