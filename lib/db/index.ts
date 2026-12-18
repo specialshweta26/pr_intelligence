@@ -571,8 +571,9 @@ const DDL = [
   )`,
   `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS pages_per_visit REAL`,
   `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS india_share REAL`,
-  `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS articles_per_month INTEGER`,
-  `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS articles_source TEXT`,
+  `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS bounce_rate REAL`,
+  `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS visit_duration INTEGER`,
+  `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS unique_visitors INTEGER`,
 ];
 
 export async function ensureSchema(db: DB) {

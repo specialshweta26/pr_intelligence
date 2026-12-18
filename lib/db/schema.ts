@@ -146,9 +146,12 @@ export const outlets = pgTable('outlets', {
   pagesPerVisit: real('pages_per_visit'),
   /** Percentage of visits from India. */
   indiaShare: real('india_share'),
-  /** Articles the outlet publishes a month, and where that figure comes from. */
-  articlesPerMonth: integer('articles_per_month'),
-  articlesSource: text('articles_source'),
+  /** Percentage of visits that view one page and leave. Shown for context; it does not lower reach. */
+  bounceRate: real('bounce_rate'),
+  /** Average visit duration, in seconds. */
+  visitDuration: integer('visit_duration'),
+  /** Unique monthly visitors, when the measurement gives them. Otherwise they are worked out from visits. */
+  uniqueVisitors: integer('unique_visitors'),
   updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

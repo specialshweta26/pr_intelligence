@@ -55,18 +55,20 @@ test('the report compares own posts with hashtag posts and leaves own posts out 
   assert.equal(instagram.others.emv, emv);
 });
 
-test('a news article gets its share of the outlet’s pageviews, then its tier’s typical share, then the standard figure', async () => {
-  const { articleViews, newsViewTable } = await import('../lib/news-views');
-  const outlet = (key: string, tier: number | null, audience: number | null, articlesPerMonth: number | null, more: { pagesPerVisit?: number; indiaShare?: number } = {}) =>
-    ({ key, tier, audience, articlesPerMonth, pagesPerVisit: more.pagesPerVisit ?? null, indiaShare: more.indiaShare ?? null });
-  assert.equal(Math.round(articleViews(outlet("a", 1, 59_500_000, 20_000, { pagesPerVisit: 2.03 }))!), 6_039);
-  assert.equal(articleViews(outlet('b', 1, 1_000_000, 1_000, { indiaShare: 25 })), 500, 'two pages a visit when unknown, India only when known');
-  assert.equal(articleViews(outlet('c', 1, 1_000_000, null)), null);
-  const table = newsViewTable([outlet('a', 1, 4_000_000, 1_000), outlet('b', 1, 1_000_000, 1_000), outlet('c', 1, null, null), outlet('d', 2, 9, null)]);
-  assert.deepEqual(table.viewsFor('a'), { views: 8_000, basis: 'outlet' });
-  assert.deepEqual(table.viewsFor('c'), { views: 5_000, basis: 'tier' }, 'the median of the measured tier 1 outlets');
-  assert.deepEqual(table.viewsFor('d'), { views: 5_000, basis: 'flat' });
-  assert.deepEqual(table.viewsFor('unrated'), { views: 5_000, basis: 'flat' });
+test('a news article counts its outlet’s unique visitors, then its tier’s typical value, then the standard figure', async () => {
+  const { potentialReach, newsReachTable, readDuration } = await import('../lib/news-views');
+  const outlet = (key: string, tier: number | null, audience: number | null, more: { indiaShare?: number; uniqueVisitors?: number } = {}) =>
+    ({ key, tier, audience, indiaShare: more.indiaShare ?? null, uniqueVisitors: more.uniqueVisitors ?? null });
+  const reach = potentialReach(outlet('a', 1, 59_500_000))!;
+  assert.deepEqual([Math.round(reach.low / 1e4) / 100, Math.round(reach.high / 1e4) / 100], [11.02, 16.08]);
+  assert.deepEqual(potentialReach(outlet('b', 1, 59_500_000, { uniqueVisitors: 12_000_000, indiaShare: 50 })), { low: 6_000_000, high: 6_000_000 }, 'a measured figure wins, kept to India');
+  assert.equal(potentialReach(outlet('c', 1, null)), null);
+  const table = newsReachTable([outlet('a', 1, 5_400_000), outlet('b', 1, 10_800_000), outlet('c', 1, null), outlet('d', 2, null)]);
+  const rounded = ({ low, high, basis }: { low: number; high: number; basis: string }) => ({ low: Math.round(low), high: Math.round(high), basis });
+  assert.deepEqual(rounded(table.reachFor('a')), { low: 1_000_000, high: 1_459_459, basis: 'outlet' });
+  assert.deepEqual(rounded(table.reachFor('c')), { low: 1_500_000, high: 2_189_189, basis: 'tier' }, 'the median of the measured tier 1 outlets');
+  assert.deepEqual(table.reachFor('d'), { low: 5_000, high: 5_000, basis: 'flat' });
+  assert.deepEqual(['00:04:12', '4:12', '252', '', '1:2:3:4', 'x'].map(readDuration), [252, 252, 252, null, null, null]);
 });
 
 test('media value counts each article with its outlet’s views', async () => {
@@ -75,7 +77,7 @@ test('media value counts each article with its outlet’s views', async () => {
   const { emvReport } = await import('../lib/emv');
   const db = await getDb();
   const [project] = await db.insert(projects).values({ name: 'News value' }).returning();
-  await db.insert(outlets).values([{ key: 'mint', name: 'Mint', tier: 1, audience: 2_000_000, audienceSource: 'Test', articlesPerMonth: 1_000, articlesSource: 'Test' },
+  await db.insert(outlets).values([{ key: 'mint', name: 'Mint', tier: 1, audience: 2_000_000, audienceSource: 'Test', uniqueVisitors: 4_000 },
     { key: 'the hindu', name: 'The Hindu', tier: 1 }]);
   const article = (externalId: string, community: string) => ({ projectId: project.id, source: 'newsapi', kind: 'article' as const, externalId, content: externalId, community,
     url: `https://example.com/${externalId}`, publishedAt: new Date(Date.now() - 60_000), sentiment: 'positive' });

@@ -30,6 +30,7 @@ export default async function EmvPage() {
     [`Cost of the same views as ads, at ${socialRate} per 1,000`, own.posts ? inr(own.cost) : '—', inr(others.cost)],
     ['Counted as earned media value', 'Not counted', inr(others.emv)],
   ];
+  const range = r.emvHigh !== r.emv ? `${inr(r.emv)}–${inr(r.emvHigh)}` : inr(r.emv);
   const maxSource = Math.max(1, ...r.bySource.map((s) => s.emv));
   const maxDay = Math.max(1, ...r.daily.map((d) => d.emv));
   const estimatedShare = r.items ? Math.round(((r.items - r.withRealReach) / r.items) * 100) : 0;
@@ -64,12 +65,12 @@ export default async function EmvPage() {
           <div className="rounded-lg bg-emerald-500/[0.07] px-3 py-2" title="Advertising is sold per thousand views (CPM). Same views, bought at a conservative market rate.">
             <p className="text-[11px] uppercase tracking-wide text-slate-500">3 · {t('emv.step3', 'What it would have cost')}</p>
             <p className="mt-0.5 text-sm font-semibold text-emerald-300">
-              {inr(r.emv)} {t('emv.step3.body', 'in advertising')}
+              {range} {t('emv.step3.body', 'in advertising')}
             </p>
           </div>
         </div>
         <p className="mt-2 text-[11px] text-slate-500">
-          {t('emv.caveat', 'It is an estimate, not an invoice — and a deliberately cautious one: negative coverage is worth nothing here, and none of the inflating tricks of the old AVE metric are applied. The full method is at the bottom of the page.')}
+          {t('emv.caveat2', 'It is an estimate, not an invoice. News articles count everyone who visits the outlet in a month, their potential reach, so the news part is a ceiling and is shown as a range; negative coverage is worth nothing. The full method is at the bottom of the page.')}
         </p>
       </section>
 
@@ -81,12 +82,12 @@ export default async function EmvPage() {
             <div className="panel border-emerald-500/30 px-4 py-3"
               title="Estimated cost of buying the equivalent attention in this period">
               <p className="text-[11px] uppercase tracking-wide text-slate-500">Earned media value</p>
-              <p className="mt-1 text-2xl font-bold text-emerald-300">{inr(r.emv)}</p>
-              <p className="text-xs text-slate-500">{period}</p>
+              <p className="mt-1 text-2xl font-bold text-emerald-300">{range}</p>
+              <p className="text-xs text-slate-500">{period}{r.emvHigh !== r.emv ? '. Charts below use the low end' : ''}</p>
             </div>
             <div className="panel px-4 py-3" title="Total estimated impressions across all coverage in the period">
               <p className="text-[11px] uppercase tracking-wide text-slate-500">Impressions</p>
-              <p className="mt-1 text-2xl font-bold">{num(r.impressions)}</p>
+              <p className="mt-1 text-2xl font-bold">{r.impressionsHigh !== r.impressions ? `${num(r.impressions)}–${num(r.impressionsHigh)}` : num(r.impressions)}</p>
               <p className="text-xs text-slate-500">{num(r.items)} pieces of coverage</p>
             </div>
             <div className="panel px-4 py-3"
@@ -187,9 +188,9 @@ export default async function EmvPage() {
                 ({num(r.withRealReach)} pieces here); otherwise the views worked out below for news articles,
                 or engagement × a number of views for social posts, and never fewer than {EMV_ASSUMPTIONS.socialMinImpressions}. Engagement is likes plus 2 × comments.
               </li>
-              <li>• <strong className="text-slate-300">News article views:</strong> the outlet’s monthly visits, × its share of visits from India when known, × pages per visit ({EMV_ASSUMPTIONS.defaultPagesPerVisit} when unknown), ÷ the articles it publishes a month.
-                A site’s pageviews are shared by every article on it, so one article gets its share, not all of them. Bounced visits are kept, because for news the one page read is usually the article.
-                {' '}{num(r.news.outlet.articles)} articles used their outlet’s figures, {num(r.news.tier.articles)} the typical value for their outlet’s tier{r.news.tiers.length ? ` (${r.news.tiers.map(({ tier, views }) => `tier ${tier}: ${num(views)}`).join(', ')})` : ''},
+              <li>• <strong className="text-slate-300">News article reach:</strong> each article counts the outlet’s unique monthly visitors, its potential reach. That is the measured figure when entered, otherwise monthly visits ÷ {EMV_ASSUMPTIONS.visitsPerVisitor.low} for the low end and ÷ {EMV_ASSUMPTIONS.visitsPerVisitor.high} for the high end (Similarweb’s benchmark for news sites), times the share of visits from India when known.
+                It counts everyone who visited the outlet that month, not only readers of the article, so it is a ceiling.
+                {' '}{num(r.news.outlet.articles)} articles used their outlet’s figures, {num(r.news.tier.articles)} the typical value for their outlet’s tier{r.news.tiers.length ? ` (${r.news.tiers.map(({ tier, low, high }) => `tier ${tier}: ${num(low)}–${num(high)}`).join(', ')})` : ''},
                 and {num(r.news.flat.articles)} the standard {num(EMV_ASSUMPTIONS.newsBaseImpressions)} because their outlet has no figures. <Link href="/media/outlets" className="text-sky-300 hover:underline">Add outlet figures</Link></li>
               <li>• <strong className="text-slate-300">Views for each engagement point:</strong> {rateText} on Instagram, {rateSource}. Other channels without views use {EMV_ASSUMPTIONS.socialEngagementMultiplier}, an assumption.
                 Instagram does not share how many people saw someone else’s post, and other accounts can differ from ours.</li>

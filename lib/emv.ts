@@ -4,7 +4,7 @@ import { getDb } from '@/lib/db';
 import { adAccounts, adDays, ads, projects } from '@/lib/db/schema';
 import { getOwnedInstagramAccounts, getOwnedInstagramSnapshot, type OwnedInstagramSnapshot } from '@/lib/owned-instagram';
 import { NEWS_SOURCES } from '@/lib/connectors';
-import { DEFAULT_PAGES_PER_VISIT, FLAT_NEWS_VIEWS, newsViewTable, outletKey, type NewsBasis } from '@/lib/news-views';
+import { FLAT_NEWS_VIEWS, newsReachTable, outletKey, VISITS_PER_VISITOR, type NewsBasis } from '@/lib/news-views';
 import { outletList } from '@/lib/outlets';
 
 // ---------------------------------------------------------------------------
@@ -41,7 +41,7 @@ const SENTIMENT_FACTOR: Record<string, number> = {
 
 export const EMV_ASSUMPTIONS = {
   newsBaseImpressions: NEWS_BASE_IMPRESSIONS,
-  defaultPagesPerVisit: DEFAULT_PAGES_PER_VISIT,
+  visitsPerVisitor: VISITS_PER_VISITOR,
   socialEngagementMultiplier: SOCIAL_ENGAGEMENT_MULTIPLIER,
   socialMinImpressions: SOCIAL_MIN_IMPRESSIONS,
   cpmNews: CPM_NEWS,
@@ -62,8 +62,8 @@ export type InstagramValue = ViewRate & {
   own: { handles: string[]; posts: number; measured: number; likes: number; comments: number; views: number; cost: number };
   others: { posts: number; likes: number; comments: number; views: number; cost: number; atMinimum: number; emv: number };
 };
-/** How the news articles without a reach of their own were given views. */
-export type NewsViews = Record<NewsBasis, { articles: number; views: number }> & { tiers: { tier: number; views: number }[] };
+/** How the news articles without a reach of their own were given a potential reach, low and high. */
+export type NewsViews = Record<NewsBasis, { articles: number; low: number; high: number }> & { tiers: { tier: number; low: number; high: number }[] };
 export type EmvReport = {
   news: NewsViews;
   /** The dates chosen at the top of Agilitas Brand Intelligence, or null for the default number of days. */
@@ -74,8 +74,11 @@ export type EmvReport = {
   /** Instagram: how views are estimated, and the brand's own posts next to those of other people in the same period. */
   instagram: InstagramValue;
   items: number;
+  /** Low end: visitors from visits ÷ 5.4. The high end uses visits ÷ 3.7. Only news articles differ between them. */
   impressions: number;
+  impressionsHigh: number;
   emv: number;
+  emvHigh: number;
   /** Quota di impression con sentiment negativo: esposizione, non valore. */
   negativeImpressions: number;
   negativeItems: number;
@@ -163,23 +166,30 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
     SELECT id, source, author, community, url FROM mentions
     WHERE ${scope} AND published_at >= ${since}::timestamptz AND source IN (${newsList}) AND NOT coalesce(reach > 0, false)
   `), outletList()]);
-  const table = newsViewTable(outlets);
-  const news: NewsViews = { outlet: { articles: 0, views: 0 }, tier: { articles: 0, views: 0 }, flat: { articles: 0, views: 0 },
-    tiers: [...table.tiers].map(([tier, views]) => ({ tier, views: Math.round(views) })).sort((a, b) => a.tier - b.tier) };
-  const viewsById: Record<number, number> = {};
+  const table = newsReachTable(outlets);
+  const empty = () => ({ articles: 0, low: 0, high: 0 });
+  const news: NewsViews = { outlet: empty(), tier: empty(), flat: empty(),
+    tiers: [...table.tiers].map(([tier, { low, high }]) => ({ tier, low: Math.round(low), high: Math.round(high) })).sort((a, b) => a.tier - b.tier) };
+  const lowById: Record<number, number> = {};
+  const highById: Record<number, number> = {};
   for (const article of articles.rows as { id: number; source: string; author: string | null; community: string | null; url: string | null }[]) {
-    const { views, basis } = table.viewsFor(outletKey(article));
-    viewsById[article.id] = views;
+    const { low, high, basis } = table.reachFor(outletKey(article));
+    lowById[article.id] = low;
+    highById[article.id] = high;
     news[basis].articles++;
-    news[basis].views += views;
+    news[basis].low += low;
+    news[basis].high += high;
   }
-  for (const basis of ['outlet', 'tier', 'flat'] as const) news[basis].views = Math.round(news[basis].views);
-  const { impressions, value } = emvExpr(social.rate, instagram.measured.rate, viewsById);
+  for (const basis of ['outlet', 'tier', 'flat'] as const) { news[basis].low = Math.round(news[basis].low); news[basis].high = Math.round(news[basis].high); }
+  const { impressions, value } = emvExpr(social.rate, instagram.measured.rate, lowById);
+  const upper = emvExpr(social.rate, instagram.measured.rate, highById);
 
   const [tot] = (await db.execute(sql`
     SELECT count(*) AS items,
            coalesce(sum(${impressions}), 0) AS impressions,
            coalesce(sum(${value}), 0) AS emv,
+           coalesce(sum(${upper.impressions}), 0) AS impressions_high,
+           coalesce(sum(${upper.value}), 0) AS emv_high,
            count(*) FILTER (WHERE reach IS NOT NULL AND reach > 0) AS with_reach,
            count(*) FILTER (WHERE sentiment = 'negative') AS neg_items,
            coalesce(sum(${impressions}) FILTER (WHERE sentiment = 'negative'), 0) AS neg_impressions
@@ -237,6 +247,8 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
     items: Number(tot?.items ?? 0),
     impressions: Math.round(Number(tot?.impressions ?? 0)),
     emv: Math.round(Number(tot?.emv ?? 0)),
+    impressionsHigh: Math.round(Number(tot?.impressions_high ?? 0)),
+    emvHigh: Math.round(Number(tot?.emv_high ?? 0)),
     negativeImpressions: Math.round(Number(tot?.neg_impressions ?? 0)),
     negativeItems: Number(tot?.neg_items ?? 0),
     withRealReach: Number(tot?.with_reach ?? 0),

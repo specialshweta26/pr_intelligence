@@ -22,13 +22,13 @@ export async function saveOutlets(rows: unknown): Promise<{ ok: boolean; msg: st
   for (const row of rows) {
     const entry = outletEntry({ name: text(row, 'name'), tier: text(row, 'tier'), category: text(row, 'category'),
       audience: text(row, 'audience'), audienceSource: text(row, 'audienceSource'), pagesPerVisit: text(row, 'pagesPerVisit'), indiaShare: text(row, 'indiaShare'),
-      articlesPerMonth: text(row, 'articlesPerMonth'), articlesSource: text(row, 'articlesSource') });
+      bounceRate: text(row, 'bounceRate'), visitDuration: text(row, 'visitDuration'), uniqueVisitors: text(row, 'uniqueVisitors') });
     if ('error' in entry) return { ok: false, msg: entry.error };
     changed.set(fold(entry.name), entry);
   }
   if (!changed.size) return { ok: true, msg: 'Nothing changed.' };
   const isEmpty = (entry: Exclude<ReturnType<typeof outletEntry>, { error: string }>) => entry.tier === null && entry.category === null && entry.audience === null
-    && entry.pagesPerVisit === null && entry.indiaShare === null && entry.articlesPerMonth === null;
+    && entry.pagesPerVisit === null && entry.indiaShare === null && entry.bounceRate === null && entry.visitDuration === null && entry.uniqueVisitors === null;
   const cleared = [...changed].filter(([, entry]) => isEmpty(entry)).map(([key]) => key);
   const values = [...changed].filter(([, entry]) => !isEmpty(entry))
     .map(([key, entry]) => ({ key, ...entry, updatedBy: user.id, updatedAt: new Date() }));
@@ -37,7 +37,7 @@ export async function saveOutlets(rows: unknown): Promise<{ ok: boolean; msg: st
   if (values.length) await db.insert(outlets).values(values).onConflictDoUpdate({ target: outlets.key, set: {
     tier: sql`excluded.tier`, category: sql`excluded.category`, audience: sql`excluded.audience`,
     audienceSource: sql`excluded.audience_source`, pagesPerVisit: sql`excluded.pages_per_visit`, indiaShare: sql`excluded.india_share`,
-    articlesPerMonth: sql`excluded.articles_per_month`, articlesSource: sql`excluded.articles_source`, updatedBy: sql`excluded.updated_by`, updatedAt: sql`excluded.updated_at`,
+    bounceRate: sql`excluded.bounce_rate`, visitDuration: sql`excluded.visit_duration`, uniqueVisitors: sql`excluded.unique_visitors`, updatedBy: sql`excluded.updated_by`, updatedAt: sql`excluded.updated_at`,
   } });
   revalidatePath('/media/outlets');
   revalidatePath('/media/intelligence');

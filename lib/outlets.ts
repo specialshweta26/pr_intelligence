@@ -1,6 +1,7 @@
 import { asc } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { outlets } from '@/lib/db/schema';
+import { readDuration } from '@/lib/news-views';
 import { outletCategories, outletTiers } from '@/lib/outlet-options';
 
 export type Outlet = typeof outlets.$inferSelect;
@@ -12,8 +13,8 @@ export async function outletList(): Promise<Outlet[]> {
 }
 
 type Entry = { name: string; tier: number | null; category: string | null; audience: number | null; audienceSource: string | null;
-  pagesPerVisit: number | null; indiaShare: number | null; articlesPerMonth: number | null; articlesSource: string | null };
-type Raw = { name: string; tier: string; category: string; audience: string; audienceSource: string; pagesPerVisit?: string; indiaShare?: string; articlesPerMonth?: string; articlesSource?: string };
+  pagesPerVisit: number | null; indiaShare: number | null; bounceRate: number | null; visitDuration: number | null; uniqueVisitors: number | null };
+type Raw = { name: string; tier: string; category: string; audience: string; audienceSource: string; pagesPerVisit?: string; indiaShare?: string; bounceRate?: string; visitDuration?: string; uniqueVisitors?: string };
 
 /** Read one form row. An audience figure must say where it came from, so nobody has to guess later. */
 export function outletEntry(raw: Raw): Entry | { error: string } {
@@ -29,14 +30,17 @@ export function outletEntry(raw: Raw): Entry | { error: string } {
   if (pagesPerVisit !== null && !(pagesPerVisit >= 1 && pagesPerVisit <= 50)) return { error: `${name}: pages per visit must be a number from 1 to 50, such as 2.03.` };
   const indiaShare = decimal(raw.indiaShare);
   if (indiaShare !== null && !(indiaShare > 0 && indiaShare <= 100)) return { error: `${name}: the India share must be a percentage above 0 and up to 100.` };
-  const articles = raw.articlesPerMonth?.trim() ? readVisits(raw.articlesPerMonth) : null;
-  if (raw.articlesPerMonth?.trim() && (articles === null || articles > 10_000_000)) return { error: `${name}: enter the articles a month as a whole number, such as 12,000 or 12K.` };
-  const articlesSource = raw.articlesSource?.trim().slice(0, 200) || null;
-  if (articles && !articlesSource) return { error: `${name}: add where the number of articles comes from.` };
+  const bounceRate = decimal(raw.bounceRate);
+  if (bounceRate !== null && !(bounceRate >= 0 && bounceRate <= 100)) return { error: `${name}: the bounce rate must be a percentage from 0 to 100, such as 53.57.` };
+  const visitDuration = raw.visitDuration?.trim() ? readDuration(raw.visitDuration) : null;
+  if (raw.visitDuration?.trim() && visitDuration === null) return { error: `${name}: enter the visit duration as Similarweb prints it, such as 00:04:12.` };
+  const uniqueVisitors = raw.uniqueVisitors?.trim() ? readVisits(raw.uniqueVisitors) : null;
+  if (raw.uniqueVisitors?.trim() && uniqueVisitors === null) return { error: `${name}: enter unique visitors as a whole number, such as 11.2M.` };
+  if ((uniqueVisitors || bounceRate !== null || visitDuration || pagesPerVisit !== null) && !audienceSource) return { error: `${name}: add the source of these figures.` };
   return { name, tier, category: outletCategories.find((option) => option === raw.category) ?? null,
-    audience: digits ? Number(digits) : null, audienceSource: digits ? audienceSource : null,
+    audience: digits ? Number(digits) : null, audienceSource: digits || uniqueVisitors || bounceRate !== null || visitDuration || pagesPerVisit !== null ? audienceSource : null,
     pagesPerVisit: pagesPerVisit === null ? null : Math.round(pagesPerVisit * 100) / 100, indiaShare: indiaShare === null ? null : Math.round(indiaShare * 10) / 10,
-    articlesPerMonth: articles, articlesSource: articles ? articlesSource : null };
+    bounceRate: bounceRate === null ? null : Math.round(bounceRate * 100) / 100, visitDuration, uniqueVisitors };
 }
 
 /** Read a figure as measurement sites print it: “88.5M”, “726.1K” or “7,26,100”. */

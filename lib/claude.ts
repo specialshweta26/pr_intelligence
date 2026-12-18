@@ -175,14 +175,14 @@ export async function callClaudeDetailed(model: string, purpose: string, system:
   let text: string | null;
   let inputTokens: number;
   let outputTokens: number;
-  if (provider === 'anthropic') {
-    const client = new Anthropic({ apiKey: key });
-    try {
+  // Both providers fail the same way: no text and a reason, never an error that takes the page down.
+  try {
+    if (provider === 'anthropic') {
       // Timeout tenuto sotto il maxDuration della route (60s): senza questo,
       // una chiamata lenta viene uccisa dalla piattaforma con un 504 grezzo
       // (nessun JSON, nessun messaggio utile). Niente retry: un retry qui
       // raddoppierebbe il tempo e sforerebbe comunque il budget.
-      const msg = await client.messages.create(
+      const msg = await new Anthropic({ apiKey: key }).messages.create(
         { model: actualModel, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }] },
         { timeout: timeoutMs, maxRetries: 0 },
       );
@@ -190,34 +190,33 @@ export async function callClaudeDetailed(model: string, purpose: string, system:
       text = block?.type === 'text' ? block.text : null;
       inputTokens = msg.usage.input_tokens;
       outputTokens = msg.usage.output_tokens;
-    } catch (e) {
-      console.error(`[ai] "${purpose}" call failed:`, e);
-      const msg = (e as Error).message ?? String(e);
-      return {
-        text: null,
-        failure: {
-          why: 'call-failed',
-          // Il messaggio del fornitore dice quasi sempre la cosa giusta:
-          // richiesta troppo grande, tempo scaduto, chiave rifiutata.
-          // Un 401 non è "un errore del fornitore": è la chiave. Dirlo con
-          // queste parole risparmia mezz'ora di ricerche nel posto sbagliato.
-          message: /\b401\b|authentication_error|invalid.*api.?key|unauthorized/i.test(msg)
-            ? 'The AI provider rejected the key. Update it under Settings → Budget.'
-            : /\b429\b|rate.?limit/i.test(msg)
-              ? 'The AI provider is rate-limiting requests. Try again in a few minutes.'
-              : /\b(400)\b|too many tokens|context.*length|too large/i.test(msg)
-                ? 'The request was too large for the model. Try a smaller input.'
-                : /timeout|timed out|aborted/i.test(msg)
-                  ? `The AI request timed out after ${Math.round(timeoutMs / 1000)} seconds.`
-                  : `The AI provider rejected the request. ${msg.slice(0, 200)}`,
-        },
-      };
+    } else {
+      ({ text, inputTokens, outputTokens } = await callOpenAICompat(provider, key, actualModel, system, user, maxTokens));
     }
-  } else {
-    const r = await callOpenAICompat(provider, key, actualModel, system, user, maxTokens);
-    text = r.text;
-    inputTokens = r.inputTokens;
-    outputTokens = r.outputTokens;
+  } catch (e) {
+    console.error(`[ai] "${purpose}" call failed:`, e);
+    const msg = (e as Error).message ?? String(e);
+    return {
+      text: null,
+      failure: {
+        why: 'call-failed',
+        // Il messaggio del fornitore dice quasi sempre la cosa giusta:
+        // richiesta troppo grande, tempo scaduto, chiave rifiutata.
+        // Un 401 non è "un errore del fornitore": è la chiave. Dirlo con
+        // queste parole risparmia mezz'ora di ricerche nel posto sbagliato.
+        message: /\b401\b|authentication_error|invalid.*api.?key|unauthorized/i.test(msg)
+          ? 'The AI provider rejected the key. Update it under Settings → Budget.'
+          : /\b429\b|rate.?limit/i.test(msg)
+            ? /insufficient_quota|spend.?limit|quota/i.test(msg)
+              ? 'The AI provider account has reached its spending limit. Raise the limit with the provider, or switch provider under Settings → Budget.'
+              : 'The AI provider is rate-limiting requests. Try again in a few minutes.'
+            : /\b(400)\b|too many tokens|context.*length|too large/i.test(msg)
+              ? 'The request was too large for the model. Try a smaller input.'
+              : /timeout|timed out|aborted/i.test(msg)
+                ? `The AI request timed out after ${Math.round(timeoutMs / 1000)} seconds.`
+                : `The AI provider rejected the request. ${msg.slice(0, 200)}`,
+      },
+    };
   }
 
   if (!text) {

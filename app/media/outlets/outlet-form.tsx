@@ -8,13 +8,13 @@ import { saveOutlets } from './actions';
 
 export type OutletRow = {
   key: string; name: string; tier: string; category: string; audience: string; audienceSource: string;
-  pagesPerVisit: string; indiaShare: string; articlesPerMonth: string; articlesSource: string;
-  /** Views one article gets, and how they were worked out. */ views: string;
+  pagesPerVisit: string; indiaShare: string; bounceRate: string; visitDuration: string; uniqueVisitors: string;
+  /** Potential reach of one article, and how it was worked out. */ views: string;
   coverage: { brand: string; count: number; href: string }[];
 };
-const fields = ['tier', 'category', 'audience', 'audienceSource', 'pagesPerVisit', 'indiaShare', 'articlesPerMonth', 'articlesSource'] as const;
+const fields = ['tier', 'category', 'audience', 'audienceSource', 'pagesPerVisit', 'bounceRate', 'visitDuration', 'uniqueVisitors', 'indiaShare'] as const;
 /** “1,000” and “1000” are the same audience. */
-const plain = (field: typeof fields[number], value: string) => field === 'audience' || field === 'articlesPerMonth' ? value.replace(/[,\s]/g, '') : value.trim();
+const plain = (field: typeof fields[number], value: string) => field === 'audience' || field === 'uniqueVisitors' ? value.replace(/[,\s]/g, '') : value.trim();
 type Values = Record<typeof fields[number], string>;
 
 export function OutletForm({ rows, editable }: { rows: OutletRow[]; editable: boolean }) {
@@ -51,9 +51,9 @@ export function OutletForm({ rows, editable }: { rows: OutletRow[]; editable: bo
       <thead className="border-b border-white/10 text-xs text-slate-400"><tr>
         <th scope="col" className="py-2 pr-3 font-medium">Outlet</th><th scope="col" className="px-2 font-medium">Articles</th><th scope="col" className="min-w-32 px-2 font-medium">Tier</th>
         <th scope="col" className="w-44 px-2 font-medium">Category</th><th scope="col" className="w-36 px-2 font-medium">Monthly audience</th><th scope="col" className="w-48 px-2 font-medium">Audience source</th>
-        <th scope="col" className="w-24 px-2 font-medium">Pages per visit</th><th scope="col" className="w-24 px-2 font-medium">India share %</th>
-        <th scope="col" className="w-28 px-2 font-medium">Articles a month</th><th scope="col" className="w-44 px-2 font-medium">Articles source</th>
-        <th scope="col" className="w-36 pl-2 font-medium">Views per article</th>
+        <th scope="col" className="w-24 px-2 font-medium">Pages per visit</th><th scope="col" className="w-24 px-2 font-medium">Bounce rate %</th>
+        <th scope="col" className="w-28 px-2 font-medium">Avg visit duration</th><th scope="col" className="w-32 px-2 font-medium">Unique visitors (if measured)</th>
+        <th scope="col" className="w-24 px-2 font-medium">India share %</th><th scope="col" className="w-44 pl-2 font-medium">Potential reach per article</th>
       </tr></thead>
       <tbody className="divide-y divide-white/5">{visible.map((row) => {
         const value = (field: keyof Values) => edits[row.key]?.[field] ?? row[field];
@@ -70,9 +70,10 @@ export function OutletForm({ rows, editable }: { rows: OutletRow[]; editable: bo
           <td className="px-2"><input aria-label={`Monthly audience of ${row.name}`} inputMode="numeric" maxLength={16} {...control('audience')} /></td>
           <td className="px-2"><input aria-label={`Source of the audience of ${row.name}`} placeholder={value('audience') ? 'Where is it from?' : ''} maxLength={200} {...control('audienceSource')} /></td>
           <td className="px-2"><input aria-label={`Pages per visit on ${row.name}`} inputMode="decimal" placeholder="2" maxLength={6} {...control('pagesPerVisit')} /></td>
+          <td className="px-2"><input aria-label={`Bounce rate of ${row.name}, in percent`} inputMode="decimal" maxLength={6} {...control('bounceRate')} /></td>
+          <td className="px-2"><input aria-label={`Average visit duration on ${row.name}`} placeholder="00:04:12" maxLength={8} {...control('visitDuration')} /></td>
+          <td className="px-2"><input aria-label={`Measured unique monthly visitors of ${row.name}`} placeholder="Visits ÷ 3.7–5.4" maxLength={16} {...control('uniqueVisitors')} /></td>
           <td className="px-2"><input aria-label={`Share of ${row.name} visits from India, in percent`} inputMode="decimal" placeholder="100" maxLength={6} {...control('indiaShare')} /></td>
-          <td className="px-2"><input aria-label={`Articles ${row.name} publishes a month`} inputMode="numeric" maxLength={12} {...control('articlesPerMonth')} /></td>
-          <td className="px-2"><input aria-label={`Source of the number of articles of ${row.name}`} placeholder={value('articlesPerMonth') ? 'Where is it from?' : ''} maxLength={200} {...control('articlesSource')} /></td>
           <td className="pl-2 text-xs text-slate-300">{row.views}</td>
         </tr>;
       })}</tbody>
