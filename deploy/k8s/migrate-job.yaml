@@ -11,7 +11,7 @@ spec:
       containers:
         - name: migrate
           image: REGISTRY/agilitas:TAG
-          command: ["npm", "run", "db:migrate"]
+          command: ["node", "--import", "tsx", "scripts/migrate.ts"]
           envFrom:
             - secretRef: { name: agilitas-secrets }
           resources:

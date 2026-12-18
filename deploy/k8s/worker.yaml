@@ -17,7 +17,8 @@ spec:
       containers:
         - name: worker
           image: REGISTRY/agilitas:TAG
-          command: ["npm", "run", "worker"]
+          # node directly, not npm, so the worker itself receives the stop signal and finishes its job.
+          command: ["node", "--import", "tsx", "worker/index.ts"]
           env:
             - { name: MIGRATIONS, value: versioned }
             - { name: AGILITAS_ORGANIZATION_NAME, value: Agilitas }

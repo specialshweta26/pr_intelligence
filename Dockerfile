@@ -25,4 +25,5 @@ COPY --from=build /app/scripts ./scripts
 COPY --from=build /app/worker ./worker
 USER node
 EXPOSE 3000
-CMD ["npm", "start"]
+# node directly, not npm, so stop signals reach the app.
+CMD ["node_modules/.bin/next", "start"]
