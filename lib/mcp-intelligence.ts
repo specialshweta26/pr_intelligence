@@ -292,9 +292,11 @@ export function registerIntelligenceTools(server: McpServer) {
       negative_items_valued_at_zero: report.negativeItems, by_source: report.bySource.map(({ source, items, impressions, emv }) => ({ source: sourceLabel(source), items, impressions, value: emv })),
       top_items: report.top.map(({ id, title, source, date, sentiment, impressions, emv }) => ({ id, title, source: sourceLabel(source), date, sentiment, impressions, value: emv })),
       assumptions: { rupees_per_1000_news_views: EMV_ASSUMPTIONS.cpmNews, rupees_per_1000_social_views: round(report.socialCpm.rate, 0), social_rate_comes_from_own_ads: report.socialCpm.paid,
-        views_assumed_per_article_without_reach: EMV_ASSUMPTIONS.newsBaseImpressions, views_assumed_per_social_interaction: EMV_ASSUMPTIONS.socialEngagementMultiplier,
+        views_assumed_per_article_without_reach: EMV_ASSUMPTIONS.newsBaseImpressions, views_assumed_per_engagement_point_on_other_channels: EMV_ASSUMPTIONS.socialEngagementMultiplier, engagement_point: 'likes + 2 x comments', least_views_per_social_post: EMV_ASSUMPTIONS.socialMinImpressions,
+        instagram_views_per_engagement_point: { number: round(report.instagram.rate), basis: { brand: 'measured on this brand’s own posts, without ads', group: 'measured on all connected handles, without ads', assumed: 'assumed' }[report.instagram.basis], own_posts_measured: report.instagram.posts },
         weight: { positive: EMV_ASSUMPTIONS.factorPositive, neutral: EMV_ASSUMPTIONS.factorNeutral, negative: EMV_ASSUMPTIONS.factorNegative } },
-      notes: ['This is an estimate, not money earned or saved. Always say so.'],
+      instagram_comparison: { our_handles: report.instagram.own, other_people_using_brand_hashtags: report.instagram.others },
+      notes: ['This is an estimate, not money earned or saved. Always say so.', 'In instagram_comparison, our views are real and organic, and other people’s views are estimated. "cost" is what the same views would cost as ads. Our own posts are not earned media and are not in the total.'],
     });
   });
 

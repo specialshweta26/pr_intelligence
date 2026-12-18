@@ -1,7 +1,8 @@
 import { loadProjectCoverage } from '@/lib/one8-coverage';
 import { eq, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
-import { adAccounts, adDays, ads } from '@/lib/db/schema';
+import { adAccounts, adDays, ads, projects } from '@/lib/db/schema';
+import { getOwnedInstagramAccounts, getOwnedInstagramSnapshot, type OwnedInstagramSnapshot } from '@/lib/owned-instagram';
 import { NEWS_SOURCES } from '@/lib/connectors';
 
 // ---------------------------------------------------------------------------
@@ -21,6 +22,8 @@ import { NEWS_SOURCES } from '@/lib/connectors';
 const NEWS_BASE_IMPRESSIONS = 5_000;
 const SOCIAL_ENGAGEMENT_MULTIPLIER = 30; // 1 interazione ≈ 30 visualizzazioni
 const SOCIAL_MIN_IMPRESSIONS = 200;
+/** Fewer own posts than this say too little about how many people see a post for each like. */
+const OWN_POSTS_MIN = 5;
 
 /** Rupees per 1,000 views on Indian news sites: about the middle of the ₹80–250 agencies quote for premium display. */
 const CPM_NEWS = 165;
@@ -36,6 +39,7 @@ const SENTIMENT_FACTOR: Record<string, number> = {
 export const EMV_ASSUMPTIONS = {
   newsBaseImpressions: NEWS_BASE_IMPRESSIONS,
   socialEngagementMultiplier: SOCIAL_ENGAGEMENT_MULTIPLIER,
+  socialMinImpressions: SOCIAL_MIN_IMPRESSIONS,
   cpmNews: CPM_NEWS,
   factorPositive: SENTIMENT_FACTOR.positive,
   factorNeutral: SENTIMENT_FACTOR.neutral,
@@ -47,12 +51,21 @@ export type EmvTopItem = {
   id: number; title: string; source: string; date: string;
   sentiment: string | null; impressions: number; emv: number;
 };
+/** Views for each engagement point (likes + 2 × comments), measured on own posts, whose views Meta reports without ads.
+ * `brand` is this brand's handles, `group` every connected handle, and `assumed` the fixed number used without enough posts. */
+export type ViewRate = { rate: number; basis: 'brand' | 'group' | 'assumed'; posts: number };
+export type InstagramValue = ViewRate & {
+  own: { handles: string[]; posts: number; measured: number; likes: number; comments: number; views: number; cost: number };
+  others: { posts: number; likes: number; comments: number; views: number; cost: number; atMinimum: number; emv: number };
+};
 export type EmvReport = {
   /** The dates chosen at the top of Agilitas Brand Intelligence, or null for the default number of days. */
   period: { start: string; end: string } | null;
   days: number;
   /** Rupees per 1,000 social views. `paid` means it is what the connected ad accounts really pay. */
   socialCpm: { rate: number; paid: boolean };
+  /** Instagram: how views are estimated, and the brand's own posts next to those of other people in the same period. */
+  instagram: InstagramValue;
   items: number;
   impressions: number;
   emv: number;
@@ -81,11 +94,37 @@ export async function socialCpm(): Promise<EmvReport['socialCpm']> {
     ? { rate: 1000 * paid.spend / paid.impressions, paid: true } : { rate: CPM_SOCIAL_DEFAULT, paid: false };
 }
 
+type OwnPost = OwnedInstagramSnapshot['posts'][number];
+
+/** Total views over total engagement, so one unusual post does not decide the number. */
+export function viewRate(brand: OwnPost[], group: OwnPost[]): ViewRate {
+  const measure = (posts: OwnPost[]) => {
+    const read = posts.filter(({ views, likes, comments }) => views && (likes ?? 0) + (comments ?? 0) > 0);
+    const points = read.reduce((sum, { likes, comments }) => sum + (likes ?? 0) + 2 * (comments ?? 0), 0);
+    return { posts: read.length, rate: points ? read.reduce((sum, { views }) => sum + views!, 0) / points : 0 };
+  };
+  const [own, all] = [measure(brand), measure(group)];
+  if (own.posts >= OWN_POSTS_MIN) return { ...own, basis: 'brand' };
+  return all.posts >= OWN_POSTS_MIN ? { ...all, basis: 'group' } : { rate: SOCIAL_ENGAGEMENT_MULTIPLIER, basis: 'assumed', posts: 0 };
+}
+
+async function ownInstagram(projectId: number) {
+  const brands = await (await getDb()).select().from(projects);
+  const read = await Promise.all(brands.map(async (project) => Promise.all((await getOwnedInstagramAccounts(project)).map(async ({ accountId, username }) => ({
+    projectId: project.id, accountId, username, posts: (await getOwnedInstagramSnapshot(project.id, accountId))?.posts ?? [] })))));
+  const accounts = read.flat();
+  const own = accounts.filter((account) => account.projectId === projectId);
+  // One handle can be connected to two brands. Its posts count once.
+  const unique = [...new Map(accounts.map((account) => [account.accountId, account])).values()];
+  const posts = own.flatMap((account) => account.posts);
+  return { posts, handles: own.flatMap(({ username }) => username ? [`@${username}`] : []), measured: viewRate(posts, unique.flatMap((account) => account.posts)) };
+}
+
 /**
  * SQL condiviso: impression e valore per singola mention, così ogni riga del
  * report è ricalcolabile con le stesse regole (nessuna magia lato applicativo).
  */
-function emvExpr(socialRate: number) {
+function emvExpr(socialRate: number, instagramRate: number) {
   const newsList = sql.join(NEWS_SOURCES.map((s) => sql`${s}`), sql`, `);
   // I cast espliciti servono: senza, i parametri numerici arrivano come testo
   // e Postgres rifiuta "double precision * text".
@@ -94,7 +133,7 @@ function emvExpr(socialRate: number) {
       WHEN reach IS NOT NULL AND reach > 0 THEN reach::double precision
       WHEN source IN (${newsList}) THEN ${NEWS_BASE_IMPRESSIONS}::double precision
       ELSE GREATEST(${SOCIAL_MIN_IMPRESSIONS}::double precision,
-                    engagement_score::double precision * ${SOCIAL_ENGAGEMENT_MULTIPLIER}::double precision)
+                    engagement_score::double precision * CASE WHEN source = 'instagram' THEN ${instagramRate}::double precision ELSE ${SOCIAL_ENGAGEMENT_MULTIPLIER}::double precision END)
     END`;
   const cpm = sql`CASE WHEN source IN (${newsList})
                        THEN ${CPM_NEWS}::double precision
@@ -110,9 +149,9 @@ function emvExpr(socialRate: number) {
 
 export async function emvReport(projectId: number, days = 30): Promise<EmvReport> {
   const db = await getDb();
-  const [{ where: scope, filters }, social] = await Promise.all([loadProjectCoverage(projectId), socialCpm()]);
+  const [{ where: scope, filters }, social, instagram] = await Promise.all([loadProjectCoverage(projectId), socialCpm(), ownInstagram(projectId)]);
   const since = filters?.from ?? new Date(Date.now() - days * 86400_000).toISOString();
-  const { impressions, value } = emvExpr(social.rate);
+  const { impressions, value } = emvExpr(social.rate, instagram.measured.rate);
 
   const [tot] = (await db.execute(sql`
     SELECT count(*) AS items,
@@ -133,6 +172,17 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
     WHERE ${scope} AND published_at >= ${since}::timestamptz
     GROUP BY source ORDER BY emv DESC
   `)).rows as Record<string, number | string>[];
+
+  const [others] = (await db.execute(sql`
+    SELECT count(*) AS posts, coalesce(sum((engagement->>'likes')::float8), 0) AS likes, coalesce(sum((engagement->>'comments')::float8), 0) AS comments,
+           coalesce(sum(${impressions}), 0) AS views, coalesce(sum(${value}), 0) AS emv,
+           count(*) FILTER (WHERE coalesce(reach, 0) <= 0 AND engagement_score * ${instagram.measured.rate}::double precision < ${SOCIAL_MIN_IMPRESSIONS}) AS at_minimum
+    FROM mentions
+    WHERE ${scope} AND published_at >= ${since}::timestamptz AND source = 'instagram'
+  `)).rows as Record<string, number>[];
+  const own = instagram.posts.filter(({ date }) => date && date >= since && (!filters || date < filters.to));
+  const total = (key: 'likes' | 'comments' | 'views') => own.reduce((sum, post) => sum + (post[key] ?? 0), 0);
+  const cost = (views: number) => Math.round(views / 1000 * social.rate);
 
   const daily = (await db.execute(sql`
     SELECT to_char(date_trunc('day', published_at AT TIME ZONE ${TZ}), 'YYYY-MM-DD') AS day,
@@ -155,6 +205,11 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
     period: filters ? { start: filters.start, end: filters.end } : null,
     days,
     socialCpm: social,
+    instagram: {
+      ...instagram.measured,
+      own: { handles: instagram.handles, posts: own.length, measured: own.filter(({ views }) => views).length, likes: total('likes'), comments: total('comments'), views: total('views'), cost: cost(total('views')) },
+      others: { posts: Number(others.posts), likes: Number(others.likes), comments: Number(others.comments), views: Math.round(Number(others.views)), cost: cost(Number(others.views)), atMinimum: Number(others.at_minimum), emv: Math.round(Number(others.emv)) },
+    },
     items: Number(tot?.items ?? 0),
     impressions: Math.round(Number(tot?.impressions ?? 0)),
     emv: Math.round(Number(tot?.emv ?? 0)),

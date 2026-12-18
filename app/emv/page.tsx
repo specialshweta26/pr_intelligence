@@ -19,6 +19,17 @@ export default async function EmvPage() {
   const r = await emvReport(project.id, 30);
   const period = r.period ? `${r.period.start} to ${r.period.end}` : `last ${r.days} days`;
   const socialRate = `₹${r.socialCpm.rate.toFixed(0)}`;
+  const { own, others } = r.instagram;
+  const rateText = r.instagram.rate.toFixed(1);
+  const rateSource = r.instagram.basis === 'brand' ? `measured on the latest ${r.instagram.posts} posts of this brand’s handles, without ads`
+    : r.instagram.basis === 'group' ? `measured on ${r.instagram.posts} posts of all connected handles, without ads, because this brand has too few posts of its own` : 'an assumption until a connected handle has enough posts';
+  const perPost = (amount: number, posts: number) => posts ? num(Math.round(amount / posts)) : '—';
+  const comparison: [string, string, string][] = [
+    ['Posts', num(own.posts), num(others.posts)], ['Likes', num(own.likes), num(others.likes)], ['Comments', num(own.comments), num(others.comments)],
+    ['Views', own.posts ? num(own.views) : '—', `${num(others.views)} (estimated)`], ['Views per post', perPost(own.views, own.measured), `${perPost(others.views, others.posts)} (estimated)`],
+    [`Cost of the same views as ads, at ${socialRate} per 1,000`, own.posts ? inr(own.cost) : '—', inr(others.cost)],
+    ['Counted as earned media value', 'Not counted', inr(others.emv)],
+  ];
   const maxSource = Math.max(1, ...r.bySource.map((s) => s.emv));
   const maxDay = Math.max(1, ...r.daily.map((d) => d.emv));
   const estimatedShare = r.items ? Math.round(((r.items - r.withRealReach) / r.items) * 100) : 0;
@@ -130,6 +141,18 @@ export default async function EmvPage() {
             </section>
           </div>
 
+          {(own.posts > 0 || others.posts > 0) && <section className="panel mt-4 overflow-x-auto px-5 py-4">
+            <h2 className="mb-1 text-sm font-semibold text-slate-300">Instagram: our handles and posts with brand hashtags</h2>
+            <p className="mb-3 text-xs text-slate-400">{own.handles.length ? own.handles.join(', ') : 'No handle is connected'} next to posts by other people found through brand hashtags, {period}.</p>
+            <table className="w-full min-w-[32rem] text-sm">
+              <thead><tr className="text-right text-xs text-slate-400"><th className="pb-2 text-left font-normal"><span className="sr-only">Figure</span></th><th scope="col" className="px-3 pb-2 font-normal">Our handles</th><th scope="col" className="pb-2 pl-3 font-normal">Other people</th></tr></thead>
+              <tbody className="divide-y divide-white/5">{comparison.map(([label, ours, theirs]) => <tr key={label}><th scope="row" className="py-2 pr-3 text-left font-normal text-slate-300">{label}</th>
+                <td className="px-3 text-right tabular-nums">{ours}</td><td className="pl-3 text-right tabular-nums">{theirs}</td></tr>)}</tbody>
+            </table>
+            <p className="mt-3 text-xs leading-relaxed text-slate-400">Our views come from Meta and leave out ads. For other people, views are likes plus 2 × comments, × {rateText}, {rateSource}. {num(others.atMinimum)} of their {num(others.posts)} posts use the minimum of {EMV_ASSUMPTIONS.socialMinImpressions} views.
+              {own.measured < own.posts ? ` Meta has not reported views for ${num(own.posts - own.measured)} of our posts.` : ''} Our own posts are not earned media, so they are not part of the total above.</p>
+          </section>}
+
           <section className="panel mt-4 px-5 py-4">
             <h2 className="mb-1 text-sm font-semibold text-slate-300">Top earning coverage</h2>
             <p className="mb-3 text-[11px] text-slate-500">The pieces that generated most of the value — click to open.</p>
@@ -162,8 +185,10 @@ export default async function EmvPage() {
               </li>
               <li>• <strong className="text-slate-300">Impressions:</strong> the real reach when the source publishes it
                 ({num(r.withRealReach)} pieces here); otherwise {num(EMV_ASSUMPTIONS.newsBaseImpressions)} per news article,
-                or engagement × {EMV_ASSUMPTIONS.socialEngagementMultiplier} for social posts.
+                or engagement × a number of views for social posts, and never fewer than {EMV_ASSUMPTIONS.socialMinImpressions}. Engagement is likes plus 2 × comments.
               </li>
+              <li>• <strong className="text-slate-300">Views for each engagement point:</strong> {rateText} on Instagram, {rateSource}. Other channels without views use {EMV_ASSUMPTIONS.socialEngagementMultiplier}, an assumption.
+                Instagram does not share how many people saw someone else’s post, and other accounts can differ from ours.</li>
               <li>• <strong className="text-slate-300">CPM:</strong> ₹{EMV_ASSUMPTIONS.cpmNews} for news, an assumption inside the ₹80–250 agencies quote for premium Indian news sites.{' '}
                 {r.socialCpm.paid ? `${socialRate} for social, which is what your connected Meta ad accounts pay for 1,000 impressions on average. It updates with your ads and is the same for every brand.`
                   : `${socialRate} for social, an assumption used until a connected ad account has enough data.`}
