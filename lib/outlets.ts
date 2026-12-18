@@ -2,6 +2,7 @@ import { asc } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { outlets } from '@/lib/db/schema';
 import { readDuration } from '@/lib/news-views';
+import { readDomain } from '@/lib/outlet-match';
 import { outletCategories, outletTiers } from '@/lib/outlet-options';
 
 export type Outlet = typeof outlets.$inferSelect;
@@ -13,8 +14,8 @@ export async function outletList(): Promise<Outlet[]> {
 }
 
 type Entry = { name: string; tier: number | null; category: string | null; audience: number | null; audienceSource: string | null;
-  pagesPerVisit: number | null; indiaShare: number | null; bounceRate: number | null; visitDuration: number | null; uniqueVisitors: number | null };
-type Raw = { name: string; tier: string; category: string; audience: string; audienceSource: string; pagesPerVisit?: string; indiaShare?: string; bounceRate?: string; visitDuration?: string; uniqueVisitors?: string };
+  pagesPerVisit: number | null; indiaShare: number | null; bounceRate: number | null; visitDuration: number | null; uniqueVisitors: number | null; domain: string | null };
+type Raw = { name: string; tier: string; category: string; audience: string; audienceSource: string; pagesPerVisit?: string; indiaShare?: string; bounceRate?: string; visitDuration?: string; uniqueVisitors?: string; domain?: string };
 
 /** Read one form row. An audience figure must say where it came from, so nobody has to guess later. */
 export function outletEntry(raw: Raw): Entry | { error: string } {
@@ -36,11 +37,13 @@ export function outletEntry(raw: Raw): Entry | { error: string } {
   if (raw.visitDuration?.trim() && visitDuration === null) return { error: `${name}: enter the visit duration as Similarweb prints it, such as 00:04:12.` };
   const uniqueVisitors = raw.uniqueVisitors?.trim() ? readVisits(raw.uniqueVisitors) : null;
   if (raw.uniqueVisitors?.trim() && uniqueVisitors === null) return { error: `${name}: enter unique visitors as a whole number, such as 11.2M.` };
+  const domain = raw.domain?.trim() ? readDomain(raw.domain) : null;
+  if (raw.domain?.trim() && !domain) return { error: `${name}: enter the website as a site name, such as livemint.com.` };
   if ((uniqueVisitors || bounceRate !== null || visitDuration || pagesPerVisit !== null) && !audienceSource) return { error: `${name}: add the source of these figures.` };
   return { name, tier, category: outletCategories.find((option) => option === raw.category) ?? null,
     audience: digits ? Number(digits) : null, audienceSource: digits || uniqueVisitors || bounceRate !== null || visitDuration || pagesPerVisit !== null ? audienceSource : null,
     pagesPerVisit: pagesPerVisit === null ? null : Math.round(pagesPerVisit * 100) / 100, indiaShare: indiaShare === null ? null : Math.round(indiaShare * 10) / 10,
-    bounceRate: bounceRate === null ? null : Math.round(bounceRate * 100) / 100, visitDuration, uniqueVisitors };
+    bounceRate: bounceRate === null ? null : Math.round(bounceRate * 100) / 100, visitDuration, uniqueVisitors, domain };
 }
 
 /** Read a figure as measurement sites print it: “88.5M”, “726.1K” or “7,26,100”. */

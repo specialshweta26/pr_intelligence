@@ -7,7 +7,6 @@ import { newsReachTable, showDuration, trafficBreakdown, VISITS_PER_VISITOR } fr
 import { outletList } from '@/lib/outlets';
 import { portfolioProjects } from '@/lib/portfolio';
 import { prIntelligence } from '@/lib/pr-intelligence';
-import { fold } from '@/lib/query-plan';
 import { agilitasEvidenceHref } from '@/lib/agilitas-evidence';
 import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { isDemoMode } from '@/lib/session';
@@ -40,9 +39,9 @@ export default async function OutletsPage() {
     ].filter(Boolean).join('\n');
   };
   const example = trafficBreakdown({ audience: 59_500_000, pagesPerVisit: 2.03, bounceRate: 53.57, uniqueVisitors: null })!;
-  const blank = { pagesPerVisit: '', indiaShare: '', bounceRate: '', visitDuration: '', uniqueVisitors: '' };
+  const blank = { domain: '', pagesPerVisit: '', indiaShare: '', bounceRate: '', visitDuration: '', uniqueVisitors: '' };
   const rows = new Map<string, OutletRow>(rated.map((outlet) => [outlet.key, {
-    key: outlet.key, name: outlet.name, tier: String(outlet.tier ?? ''), category: outlet.category ?? '',
+    key: outlet.key, name: outlet.name, domain: outlet.domain ?? '', tier: String(outlet.tier ?? ''), category: outlet.category ?? '',
     audience: outlet.audience?.toLocaleString('en-IN') ?? '', audienceSource: outlet.audienceSource ?? '',
     pagesPerVisit: outlet.pagesPerVisit?.toString() ?? '', indiaShare: outlet.indiaShare?.toString() ?? '',
     bounceRate: outlet.bounceRate?.toString() ?? '', visitDuration: outlet.visitDuration ? showDuration(outlet.visitDuration) : '',
@@ -53,7 +52,7 @@ export default async function OutletsPage() {
     if (name === 'Unknown publication') continue;
     const row = rows.get(key) ?? { key, name, tier: '', category: '', audience: '', audienceSource: '', ...blank, views: views(key), detail: '', coverage: [] };
     row.coverage.push({ brand: brandName(project.name), count, href: agilitasEvidenceHref(project.id, scope, {
-      coverage: 'all', giorni: scope ? undefined : 45, ids: report.ids[`publication:${fold(name)}`].slice(0, 400).join(',') }, '/listening') });
+      coverage: 'all', giorni: scope ? undefined : 45, ids: (report.ids[`publication:${key}`] ?? []).slice(0, 400).join(',') }, '/listening') });
     rows.set(key, row);
   }
   const total = (row: OutletRow) => row.coverage.reduce((sum, { count }) => sum + count, 0);
@@ -63,6 +62,7 @@ export default async function OutletsPage() {
   return <>
     <PageHeader title="Outlets" subtitle={`${tiered} of ${list.length} outlets have a tier. Ratings apply to every brand. Article counts are editorial coverage, ${scope ? `${scope.start} to ${scope.end} IST` : 'last 45 days'}.`} />
     <p className="mb-4 text-sm text-slate-400">Enter an audience only when you have a figure from a source you can name, such as a media kit or a measurement provider.
+      Articles from an outlet’s website count as that outlet, whatever name their feed gives it.
       Potential reach per article is the outlet’s unique monthly visitors: the measured figure when entered, otherwise monthly visits ÷ 5.4 to ÷ 3.7 (Similarweb’s news benchmark), times the India share when known.
       Earned media value counts each article at this reach. Bounce rate, visit duration and pages per visit are shown for context.{' '}
       <Link href={agilitasEvidenceHref(shown[0]?.id ?? 0, scope, {}, '/media/intelligence')} className="text-sky-300 hover:underline">See coverage by tier</Link></p>

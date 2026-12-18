@@ -5,7 +5,9 @@ import { adAccounts, adDays, ads, projects } from '@/lib/db/schema';
 import { getOwnedInstagramAccounts, getOwnedInstagramSnapshot, type OwnedInstagramSnapshot } from '@/lib/owned-instagram';
 import { NEWS_SOURCES } from '@/lib/connectors';
 import { FLAT_NEWS_VIEWS, newsReachTable, outletKey, VISITS_PER_VISITOR, type NewsBasis } from '@/lib/news-views';
+import { outletMatcher } from '@/lib/outlet-match';
 import { outletList } from '@/lib/outlets';
+import { publicationName } from '@/lib/pr-intelligence';
 
 // ---------------------------------------------------------------------------
 // Earned Media Value — "quanto vale in rupie questa copertura?"
@@ -167,13 +169,14 @@ export async function emvReport(projectId: number, days = 30): Promise<EmvReport
     WHERE ${scope} AND published_at >= ${since}::timestamptz AND source IN (${newsList}) AND NOT coalesce(reach > 0, false)
   `), outletList()]);
   const table = newsReachTable(outlets);
+  const matchOutlet = outletMatcher(outlets);
   const empty = () => ({ articles: 0, low: 0, high: 0 });
   const news: NewsViews = { outlet: empty(), tier: empty(), flat: empty(),
     tiers: [...table.tiers].map(([tier, { low, high }]) => ({ tier, low: Math.round(low), high: Math.round(high) })).sort((a, b) => a.tier - b.tier) };
   const lowById: Record<number, number> = {};
   const highById: Record<number, number> = {};
   for (const article of articles.rows as { id: number; source: string; author: string | null; community: string | null; url: string | null }[]) {
-    const { low, high, basis } = table.reachFor(outletKey(article));
+    const { low, high, basis } = table.reachFor(matchOutlet(article.url, publicationName(article))?.key ?? outletKey(article));
     lowById[article.id] = low;
     highById[article.id] = high;
     news[basis].articles++;

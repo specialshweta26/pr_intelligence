@@ -5,6 +5,7 @@ import { benchmarkEntities, coverageReviews, mentions, type projects } from '@/l
 import { coverageDuplicates, isNewsWrapper } from '@/lib/brand-events';
 import { latestCoverageReview, type CoverageReview } from '@/lib/coverage-decision';
 import { compiledQueryCondition, mentionMarketWhere, one8Lead, projectCoverage, type One8Lead } from '@/lib/one8-coverage';
+import { hostname, outletMatcher } from '@/lib/outlet-match';
 import { outletList } from '@/lib/outlets';
 import { fold } from '@/lib/query-plan';
 
@@ -14,15 +15,6 @@ const wireNames = /\b(?:pr\s*newswire|business\s*wire(?:\s+india)?|globe\s*newsw
 const wireHosts = ['prnewswire.com', 'businesswire.com', 'businesswireindia.com', 'globenewswire.com', 'accessnewswire.com', 'einpresswire.com', 'newsfilecorp.com', 'prfeed.in'];
 export const nonEditorialSources = ['arxiv', 'sec-edgar', 'podcastindex'];
 
-function hostname(raw: string | null) {
-  if (!raw) return '';
-  try {
-    const url = new URL(raw);
-    return (url.protocol === 'https:' || url.protocol === 'http:') ? url.hostname.replace(/^www\./i, '') : '';
-  } catch {
-    return '';
-  }
-}
 
 export function isPressRelease(mention: Parameters<typeof publicationName>[0], review?: CoverageReview | null) {
   if (review?.classification) return review.classification === 'release';
@@ -99,7 +91,9 @@ export async function prIntelligence(project: typeof projects.$inferSelect, days
   }).from(mentions).leftJoin(coverageReviews, eq(coverageReviews.mentionId, mentions.id))
     .where(and(base, or(ownMatch, ...competitorMatches)));
 
-  const rated = new Map((await outletList()).map((outlet) => [outlet.key, outlet]));
+  const listed = await outletList();
+  const rated = new Map(listed.map((outlet) => [outlet.key, outlet]));
+  const matchOutlet = outletMatcher(listed);
   const coverage = coverageDuplicates(rows).flatMap((copies) => {
     const review = latestCoverageReview(copies);
     if (review?.decision === 'excluded') return [];
@@ -136,7 +130,10 @@ export async function prIntelligence(project: typeof projects.$inferSelect, days
   const daily = new Map<string, number>();
   const topics = new Map<string, { name: string; current: number; previous: number }>();
   for (const [window, articles] of [['current', ownCurrent], ['previous', ownPrevious]] as const) {
-    for (const { mention, publication: name, lead: attribution, review } of articles) {
+    for (const { mention, publication, lead: attribution, review } of articles) {
+      // Articles from one site are one outlet, whatever name each feed gives it.
+      const listedOutlet = matchOutlet(mention.url, publication);
+      const name = listedOutlet?.name ?? publication;
       const normalizedTopics = new Set((mention.topics ?? []).map((topic) => topic.trim().toLowerCase()).filter(Boolean));
       for (const topic of normalizedTopics) {
         const metric = topics.get(topic) ?? { name: topic, current: 0, previous: 0 };
@@ -150,7 +147,7 @@ export async function prIntelligence(project: typeof projects.$inferSelect, days
       lead[attribution]++;
       const day = dateInIndia.format(mention.publishedAt);
       daily.set(day, (daily.get(day) ?? 0) + 1);
-      const key = fold(name);
+      const key = listedOutlet?.key ?? fold(name);
       for (const group of [`sentiment:${tone}`, `prominence:${review?.prominence ?? 'unclassified'}`, `lead:${attribution}`, `publication:${key}`, `publication:${key}:${tone}`, `tier:${rated.get(key)?.tier ?? 'none'}`,
         ...[...normalizedTopics].map((topic) => `topic:${topic}`)]) (ids[group] ??= []).push(mention.id);
       const outlet = outlets.get(key) ?? { key, name, tier: rated.get(key)?.tier ?? null, count: 0, positive: 0, negative: 0 };

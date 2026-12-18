@@ -25,7 +25,7 @@ test('growth starts from the last reading before the period and needs two differ
 });
 
 test('an outlet audience needs a whole number and a named source', () => {
-  const unmeasured = { pagesPerVisit: null, indiaShare: null, bounceRate: null, visitDuration: null, uniqueVisitors: null };
+  const unmeasured = { pagesPerVisit: null, indiaShare: null, bounceRate: null, visitDuration: null, uniqueVisitors: null, domain: null };
   const row = { name: 'Mint', tier: '1', category: 'Business', audience: '12,50,000', audienceSource: 'Media kit 2026' };
   assert.deepEqual(outletEntry(row), { name: 'Mint', tier: 1, category: 'Business', audience: 1_250_000, audienceSource: 'Media kit 2026', ...unmeasured });
   assert.ok('error' in outletEntry({ ...row, audienceSource: ' ' }));
@@ -33,7 +33,7 @@ test('an outlet audience needs a whole number and a named source', () => {
   assert.ok('error' in outletEntry({ ...row, tier: '4' }));
   assert.deepEqual(outletEntry({ ...row, tier: '', category: 'x', audience: '' }), { name: 'Mint', tier: null, category: null, audience: null, audienceSource: null, ...unmeasured });
   assert.deepEqual(outletEntry({ ...row, pagesPerVisit: '2.034', indiaShare: '81.26%', bounceRate: '53.57%', visitDuration: '00:04:12', uniqueVisitors: '11.2M' }),
-    { name: 'Mint', tier: 1, category: 'Business', audience: 1_250_000, audienceSource: 'Media kit 2026', pagesPerVisit: 2.03, indiaShare: 81.3, bounceRate: 53.57, visitDuration: 252, uniqueVisitors: 11_200_000 });
+    { name: 'Mint', tier: 1, category: 'Business', audience: 1_250_000, audienceSource: 'Media kit 2026', pagesPerVisit: 2.03, indiaShare: 81.3, bounceRate: 53.57, visitDuration: 252, uniqueVisitors: 11_200_000, domain: null });
   for (const wrong of [{ pagesPerVisit: '0.5' }, { indiaShare: '120' }, { bounceRate: '140' }, { visitDuration: 'long' }, { uniqueVisitors: 'many' }, { audience: '', audienceSource: '', bounceRate: '50' }]) assert.ok('error' in outletEntry({ ...row, ...wrong }), JSON.stringify(wrong));
 });
 
@@ -147,4 +147,16 @@ test('a post with a one8-only hashtag counts without the word one8, in JavaScrip
   for (const [text, expected] of cases) assert.deepEqual(queriesMatching(compilePlan(queryPlan), text), expected, text);
   const kept = await db.select({ content: mentions.content }).from(mentions).where((await loadProjectCoverage(project.id)).where).orderBy(mentions.id);
   assert.deepEqual(kept.map(({ content }) => content), cases.filter(([, ids]) => ids.length).map(([content]) => content));
+});
+
+test('articles count as the listed outlet of their website, whatever name their feed gives', async () => {
+  const { outletMatcher, readDomain } = await import('../lib/outlet-match');
+  const match = outletMatcher([{ key: 'livemint', name: 'Livemint', domain: 'livemint.com' }, { key: 'ndtv', name: 'NDTV', domain: 'ndtv.com' },
+    { key: 'ndtv sports', name: 'NDTV Sports', domain: 'sports.ndtv.com' }, { key: 'the week', name: 'The Week', domain: null }]);
+  assert.equal(match('https://www.livemint.com/sports/a', 'mint')?.name, 'Livemint');
+  assert.equal(match('https://sports.ndtv.com/cricket/a', 'NDTVSports.com')?.name, 'NDTV Sports', 'a listed subdomain wins');
+  assert.equal(match('https://profit.ndtv.com/a', 'NDTV Profit')?.name, 'NDTV', 'other subdomains belong to the site');
+  assert.equal(match('https://news.google.com/rss/articles/x', 'The Week')?.name, 'The Week', 'without an address, the name decides');
+  assert.equal(match(null, 'Unknown'), null);
+  assert.deepEqual(['https://www.LiveMint.com/news', 'livemint.com', 'www.theweek.in/', 'not a site', 'http://x'].map(readDomain), ['livemint.com', 'livemint.com', 'theweek.in', null, null]);
 });

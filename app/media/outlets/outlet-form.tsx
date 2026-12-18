@@ -8,11 +8,11 @@ import { saveOutlets } from './actions';
 
 export type OutletRow = {
   key: string; name: string; tier: string; category: string; audience: string; audienceSource: string;
-  pagesPerVisit: string; indiaShare: string; bounceRate: string; visitDuration: string; uniqueVisitors: string;
+  pagesPerVisit: string; indiaShare: string; bounceRate: string; visitDuration: string; uniqueVisitors: string; domain: string;
   /** Potential reach of one article, and how it was worked out. */ views: string; detail: string;
   coverage: { brand: string; count: number; href: string }[];
 };
-const fields = ['tier', 'category', 'audience', 'audienceSource', 'pagesPerVisit', 'bounceRate', 'visitDuration', 'uniqueVisitors', 'indiaShare'] as const;
+const fields = ['domain', 'tier', 'category', 'audience', 'audienceSource', 'pagesPerVisit', 'bounceRate', 'visitDuration', 'uniqueVisitors', 'indiaShare'] as const;
 /** “1,000” and “1000” are the same audience. */
 const plain = (field: typeof fields[number], value: string) => field === 'audience' || field === 'uniqueVisitors' ? value.replace(/[,\s]/g, '') : value.trim();
 type Values = Record<typeof fields[number], string>;
@@ -47,9 +47,9 @@ export function OutletForm({ rows, editable }: { rows: OutletRow[]; editable: bo
         {editable && <button type="submit" disabled={pending || !changed.length} className={buttonClass}>{pending ? 'Saving…' : changed.length ? `Save ${changed.length} changed` : 'Save'}</button>}
       </div>
     </div>
-    <div className="panel overflow-x-auto p-4"><table className="w-full min-w-[1500px] text-left text-sm">
+    <div className="panel overflow-x-auto p-4"><table className="w-full min-w-[1660px] text-left text-sm">
       <thead className="border-b border-white/10 text-xs text-slate-400"><tr>
-        <th scope="col" className="py-2 pr-3 font-medium">Outlet</th><th scope="col" className="px-2 font-medium">Articles</th><th scope="col" className="min-w-32 px-2 font-medium">Tier</th>
+        <th scope="col" className="py-2 pr-3 font-medium">Outlet</th><th scope="col" className="px-2 font-medium">Articles</th><th scope="col" className="w-40 px-2 font-medium">Website</th><th scope="col" className="min-w-32 px-2 font-medium">Tier</th>
         <th scope="col" className="w-44 px-2 font-medium">Category</th><th scope="col" className="w-36 px-2 font-medium">Monthly audience</th><th scope="col" className="w-48 px-2 font-medium">Audience source</th>
         <th scope="col" className="w-24 px-2 font-medium">Pages per visit</th><th scope="col" className="w-24 px-2 font-medium">Bounce rate %</th>
         <th scope="col" className="w-28 px-2 font-medium">Avg visit duration</th><th scope="col" className="w-32 px-2 font-medium">Unique visitors (if measured)</th>
@@ -63,6 +63,7 @@ export function OutletForm({ rows, editable }: { rows: OutletRow[]; editable: bo
           <th scope="row" className="py-2 pr-3 font-medium">{row.name}</th>
           <td className="px-2 text-xs text-slate-400">{row.coverage.length ? row.coverage.map(({ brand, count, href }) =>
             <Link key={brand} href={href} aria-label={`${count} articles about ${brand} in ${row.name}`} className="mr-2 inline-block whitespace-nowrap text-sky-300 hover:underline">{brand} {count}</Link>) : 'None in this period'}</td>
+          <td className="px-2"><input aria-label={`Website of ${row.name}`} placeholder="livemint.com" maxLength={120} {...control('domain')} /></td>
           <td className="px-2"><select aria-label={`Tier of ${row.name}`} {...control('tier')}><option value="">Not set</option>
             {Object.entries(outletTiers).map(([tier, label]) => <option key={tier} value={tier}>{label}</option>)}</select></td>
           <td className="px-2"><select aria-label={`Category of ${row.name}`} {...control('category')}><option value="">Not set</option>

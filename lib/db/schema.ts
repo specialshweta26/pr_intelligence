@@ -152,6 +152,8 @@ export const outlets = pgTable('outlets', {
   visitDuration: integer('visit_duration'),
   /** Unique monthly visitors, when the measurement gives them. Otherwise they are worked out from visits. */
   uniqueVisitors: integer('unique_visitors'),
+  /** The outlet's website, such as livemint.com. Articles from it count as this outlet whatever name their feed gives. */
+  domain: text('domain'),
   updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

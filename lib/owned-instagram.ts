@@ -180,6 +180,9 @@ export async function instagramGraph<T>(token: string, path: string, params: Rec
 }
 
 const graph = instagramGraph;
+const INSIGHT_TIMEOUT_MS = 12_000;
+/** Figures that come from post insights. A refresh where Meta fails for a post keeps the ones it had. */
+const INSIGHT_FIELDS = ['reach', 'saves', 'shares', 'views', 'interactions', 'reposts', 'follows', 'profileVisits', 'profileActivity', 'skipRate', 'averageWatchMs', 'totalWatchMs'] as const;
 
 export async function fetchOwnedInstagram(
   accountId: string, token: string, options: { expectedUsername?: string; now?: Date; fetcher?: typeof fetch } = {},
@@ -240,24 +243,27 @@ export async function fetchOwnedInstagram(
   // Bound the lifetime-insights fan-out and let slow or restricted posts return blanks.
   const posts: OwnedInstagramSnapshot['posts'] = [];
   let failedPosts = 0;
-  const concurrency = 15;
+  // Fewer requests at once and more time each: a busy computer or a slow Meta otherwise times out and leaves posts blank.
+  const concurrency = 5;
+  const insights = (path: string, metric: string) => graph<Edge<Metric>>(token, path, { metric }, fetcher, INSIGHT_TIMEOUT_MS);
   for (let i = 0; i < latest.length; i += concurrency) {
     const batch = await Promise.all(latest.slice(i, i + concurrency).map(async (post) => {
       const format = instagramFormat(post.media_type, post.media_product_type, post.permalink);
       const baseMetrics = 'reach,saved,shares';
       const insightPath = `${post.id}/insights`;
       const extraMetrics = format === 'reel' ? 'reposts,reels_skip_rate' : 'reposts,follows,profile_visits,profile_activity';
-      const [expanded, watch] = await Promise.all([
-        graph<Edge<Metric>>(token, insightPath, { metric: `${baseMetrics},views,total_interactions,${extraMetrics}` }, fetcher),
-        format === 'reel' ? graph<Edge<Metric>>(token, insightPath, {
-          metric: 'ig_reels_avg_watch_time,ig_reels_video_view_total_time',
-        }, fetcher) : null,
+      const full = `${baseMetrics},views,total_interactions,${extraMetrics}`;
+      const [first, watch] = await Promise.all([
+        insights(insightPath, full),
+        format === 'reel' ? insights(insightPath, 'ig_reels_avg_watch_time,ig_reels_video_view_total_time') : null,
       ]);
+      // A request that timed out or failed for another passing reason is asked once more.
+      const expanded = first.issue && !first.unsupportedMetric ? await insights(insightPath, full) : first;
       // Meta rejects the whole request when a requested metric is unsupported.
       const smaller = expanded.issue && expanded.unsupportedMetric
-        ? await graph<Edge<Metric>>(token, insightPath, { metric: `${baseMetrics},views` }, fetcher) : expanded;
+        ? await insights(insightPath, `${baseMetrics},views`) : expanded;
       const result = smaller.issue && smaller.unsupportedMetric
-        ? await graph<Edge<Metric>>(token, insightPath, { metric: baseMetrics }, fetcher) : smaller;
+        ? await insights(insightPath, baseMetrics) : smaller;
       if (result.issue) failedPosts++;
       function metric(name: string, data = result.data) {
         const entry = data?.data?.find((row) => row.name === name);
@@ -297,6 +303,11 @@ export async function refreshOwnedInstagram(project: Project, requestedAccount?:
   });
   const mediaIssue = snapshot.issues.find((issue) => issue.startsWith('Recent posts and Reels:'));
   if (mediaIssue) throw new OwnedInstagramError(mediaIssue);
+  const previous = new Map((await getOwnedInstagramSnapshot(project.id, connection.accountId))?.posts.map((post) => [post.id, post]) ?? []);
+  for (const post of snapshot.posts) {
+    const before = previous.get(post.id);
+    if (before && INSIGHT_FIELDS.every((field) => post[field] === null)) for (const field of INSIGHT_FIELDS) post[field] = before[field] ?? null;
+  }
   const db = await getDb();
   const [saved] = await db.insert(meta).values({ key: snapshotKey(project.id, connection.accountId), value: snapshot })
     .onConflictDoUpdate({

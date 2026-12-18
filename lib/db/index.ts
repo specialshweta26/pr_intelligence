@@ -574,6 +574,8 @@ const DDL = [
   `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS bounce_rate REAL`,
   `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS visit_duration INTEGER`,
   `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS unique_visitors INTEGER`,
+  `ALTER TABLE outlets ADD COLUMN IF NOT EXISTS domain TEXT`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS outlets_domain ON outlets (domain) WHERE domain IS NOT NULL`,
 ];
 
 export async function ensureSchema(db: DB) {
