@@ -82,8 +82,8 @@ export function intelligenceScope(params: IntelligenceParams, now = new Date()) 
     country: read('country')?.match(/^(?:[a-z]{2}|unknown)$/)?.[0],
     /** Where an item belongs, read from its text, publisher or language. `other` is every known country but the home one, and `all`
      * keeps everything. When it is not set, the brand decides (defaultMarket in lib/markets). */
-    market: read('market')?.match(/^(?:[a-z]{2}|unknown|other|all)$/)?.[0],
-    basis: enumValue(read('basis'), ['text', 'publisher', 'language', 'assumed', 'manual'] as const),
+    market: read('market')?.match(/^(?:[a-z]{2}|unknown|other|all|declared|inferred|targeting|aimed|conflict)$/)?.[0],
+    basis: enumValue(read('basis'), ['text', 'publisher', 'language', 'assumed', 'manual', 'channel', 'inferred', 'targeting', 'aimed', 'checked'] as const),
     author: read('author')?.trim().slice(0, 240) || undefined,
     language: read('language')?.match(/^(?:[a-z]{2,3}(?:-[a-z]{2,8})?|unknown)$/)?.[0],
     sentiment: enumValue(read('sentiment'), intelligenceSentiments),

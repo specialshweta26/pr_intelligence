@@ -19,7 +19,7 @@ export function AskChat({ suggestions }: { suggestions: string[] }) {
     setError(null);
     setInput('');
     try {
-      const res = await fetch('/api/ask', {
+      const res = await fetch(`/api/ask${new URLSearchParams(window.location.search).has('rs') ? window.location.search : ''}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question, history: turns.slice(-3) }),

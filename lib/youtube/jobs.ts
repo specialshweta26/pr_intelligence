@@ -2,13 +2,17 @@ import { and, asc, eq, gte, inArray, isNull, lt, notExists, or, sql } from 'driz
 import { getDb, getMeta, setMeta } from '@/lib/db';
 import {
   mentions, youtubeBrandChannels, youtubeBrandSettings, youtubeBrandVideos, youtubeCollectionJobs, youtubeCollectionWindows, youtubeComments, youtubeDiscoveryLogs,
-  youtubeErrorLogs, youtubeKeywordGroups, youtubeVideos, youtubeVideoStatistics,
+  youtubeErrorLogs, youtubeKeywordGroups, youtubeQuotaLedger, youtubeVideos, youtubeVideoStatistics,
 } from '@/lib/db/schema';
 import { youtubeApi, YoutubeError, type CommentItem, type CommentPage, type ThreadPage } from './api';
 import { attribute, brandRules, EARLIER, nextWindow, processWindow, readVideos, saveVideos, syncMentions, videoRow, WORK } from './collect';
+import { askAi, classify, clearOldChannels, enrichChannels } from './enrich';
 import { QuotaError, quotaBlockedUntil, quotaUsed, searchesAllowed } from './quota';
 import { youtubeSettings, type YoutubeSettings } from './settings';
 import { addDays, completedDays, DAY_MS, dayStart, istDay, lastScheduled, searchCore, searchQueries } from './windows';
+
+/** The region of a search that names no country. */
+const WORLDWIDE = '';
 
 type Db = Awaited<ReturnType<typeof getDb>>;
 /** YouTube allows its data to be stored for 30 days without a refresh. Refreshed at 25, deleted at 30. */
@@ -20,10 +24,15 @@ async function brandQueries(db: Db, projectId: number, settings: YoutubeSettings
     db.select().from(youtubeBrandSettings).where(eq(youtubeBrandSettings.projectId, projectId)),
     db.select().from(youtubeKeywordGroups).where(and(eq(youtubeKeywordGroups.projectId, projectId), eq(youtubeKeywordGroups.active, true))),
   ]);
-  return searchQueries(groups, brand?.excludeTerms ?? [], settings.termsPerSearch);
+  const queries = searchQueries(groups, brand?.excludeTerms ?? [], settings.termsPerSearch);
+  // Each target country is a search of its own. Without one, the search is worldwide.
+  const targets = brand?.targetCountries.length ? brand.targetCountries : [WORLDWIDE];
+  const across = (regions: string[]) => regions.flatMap((region) => queries.map(({ query, groupIds }) => ({ query, groupIds, region })));
+  const extra = brand?.worldwide === 'off' || targets.includes(WORLDWIDE) ? [] : across([WORLDWIDE]);
+  return { targeted: across(targets), worldwide: extra, backfill: brand?.worldwide === 'backfill' ? [...across(targets), ...extra] : across(targets) };
 }
 
-type NewWindow = { groupIds?: number[]; query?: string; channelId?: string; startAt: Date; endAt: Date; orderBy?: string };
+type NewWindow = { groupIds?: number[]; query?: string; region?: string; channelId?: string; startAt: Date; endAt: Date; orderBy?: string };
 async function addJob(db: Db, projectId: number, kind: string, label: string, priority: number, windows: NewWindow[]) {
   if (!windows.length) return null;
   return db.transaction(async (tx) => {
@@ -41,33 +50,50 @@ async function addJob(db: Db, projectId: number, kind: string, label: string, pr
 export async function startBackfill(projectId: number, days: number, now = new Date()) {
   const db = await getDb();
   const settings = await youtubeSettings();
-  const queries = await brandQueries(db, projectId, settings);
+  const queries = (await brandQueries(db, projectId, settings)).backfill;
   const list = completedDays(Math.min(365, Math.max(1, Math.round(days))), now);
   const w = youtubeCollectionWindows;
-  const known = await db.select({ query: w.query, startAt: w.startAt }).from(w).innerJoin(youtubeCollectionJobs, eq(youtubeCollectionJobs.id, w.jobId))
+  const known = await db.select({ query: w.query, region: w.region, startAt: w.startAt }).from(w).innerJoin(youtubeCollectionJobs, eq(youtubeCollectionJobs.id, w.jobId))
     .where(and(eq(w.projectId, projectId), eq(youtubeCollectionJobs.kind, 'backfill'), isNull(w.parentId)));
-  const done = new Set(known.map(({ query, startAt }) => `${searchCore(query)}@${startAt.getTime()}`));
-  const windows = list.flatMap((day) => queries.map(({ query, groupIds }) => ({ query, groupIds, startAt: dayStart(day), endAt: dayStart(addDays(day, 1)) })))
-    .filter(({ query, startAt }) => !done.has(`${searchCore(query)}@${startAt.getTime()}`));
+  const done = new Set(known.map(({ query, region, startAt }) => `${searchCore(query)}@${region ?? ''}@${startAt.getTime()}`));
+  const windows = list.flatMap((day) => queries.map((search) => ({ ...search, startAt: dayStart(day), endAt: dayStart(addDays(day, 1)) })))
+    .filter(({ query, region, startAt }) => !done.has(`${searchCore(query)}@${region}@${startAt.getTime()}`));
   const job = await addJob(db, projectId, 'backfill', `Last ${list.length} days`, WORK.backfill, windows);
   await db.update(youtubeBrandSettings).set({ backfillDays: list.length, backfillPaused: false, backfillStartedAt: sql`coalesce(${youtubeBrandSettings.backfillStartedAt}, now())`, updatedAt: now })
     .where(eq(youtubeBrandSettings.projectId, projectId));
   return { windows: job?.windows ?? 0, alreadyThere: list.length * queries.length - windows.length };
 }
 
+/** What a backfill would cost before it is started: the days it lacks, at the pages past days needed. Rough, because crowded days are split. */
+export async function estimateBackfill(projectId: number, days: number, now = new Date()) {
+  const db = await getDb();
+  const w = youtubeCollectionWindows;
+  const queries = (await brandQueries(db, projectId, await youtubeSettings())).backfill;
+  const rows = await db.select({ query: w.query, region: w.region, startAt: w.startAt, status: w.status, pages: w.pages, parentId: w.parentId }).from(w).innerJoin(youtubeCollectionJobs, eq(youtubeCollectionJobs.id, w.jobId))
+    .where(and(eq(w.projectId, projectId), eq(youtubeCollectionJobs.kind, 'backfill')));
+  const there = new Map(rows.filter(({ parentId }) => !parentId).map((row) => [`${searchCore(row.query)}@${row.region ?? ''}@${row.startAt.getTime()}`, row.status]));
+  const wanted = completedDays(days, now).flatMap((day) => queries.map(({ query, region }) => there.get(`${searchCore(query)}@${region}@${dayStart(day).getTime()}`)));
+  const left = wanted.filter((status) => !status || ['pending', 'quota', 'failed'].includes(status)).length;
+  const read = rows.filter(({ status }) => ['done', 'split', 'partial'].includes(status));
+  const perSearch = read.length ? rows.reduce((all, { pages }) => all + pages, 0) / read.filter(({ parentId }) => !parentId).length || 1 : 1;
+  const calls = Math.ceil(left * Math.max(1, perSearch));
+  return { searches: left, calls, units: calls + Math.ceil(calls / 2) };
+}
+
 /** After a brand's words change: backfill days still waiting are searched with the new words. Days already read stay as they are. */
 export async function updateWaiting(projectId: number) {
   const db = await getDb();
   const w = youtubeCollectionWindows;
-  const queries = await brandQueries(db, projectId, await youtubeSettings());
-  const waiting = await db.select({ id: w.id, jobId: w.jobId, query: w.query, day: w.day, startAt: w.startAt, endAt: w.endAt }).from(w).innerJoin(youtubeCollectionJobs, eq(youtubeCollectionJobs.id, w.jobId))
+  const queries = (await brandQueries(db, projectId, await youtubeSettings())).backfill;
+  const waiting = await db.select({ id: w.id, jobId: w.jobId, query: w.query, region: w.region, day: w.day, startAt: w.startAt, endAt: w.endAt }).from(w).innerJoin(youtubeCollectionJobs, eq(youtubeCollectionJobs.id, w.jobId))
     .where(and(eq(w.projectId, projectId), eq(youtubeCollectionJobs.kind, 'backfill'), eq(w.status, 'pending'), eq(w.pages, 0), isNull(w.parentId)));
-  const stale = waiting.filter(({ query }) => !queries.some((now) => now.query === query));
+  const same = (a: { query: string | null; region: string | null }) => (now: { query: string; region: string }) => now.query === a.query && now.region === (a.region ?? '');
+  const stale = waiting.filter((row) => !queries.some(same(row)));
   if (!stale.length) return 0;
   const days = [...new Map(stale.map((row) => [row.startAt.getTime(), row])).values()];
-  const kept = new Set(waiting.filter((row) => !stale.includes(row)).map(({ query, startAt }) => `${query}@${startAt.getTime()}`));
-  const rows = days.flatMap(({ jobId, day, startAt, endAt }) => queries.map(({ query, groupIds }) => ({ jobId, projectId, priority: WORK.backfill, day, startAt, endAt, query, groupIds })))
-    .filter(({ query, startAt }) => !kept.has(`${query}@${startAt.getTime()}`));
+  const kept = new Set(waiting.filter((row) => !stale.includes(row)).map(({ query, region, startAt }) => `${query}@${region ?? ''}@${startAt.getTime()}`));
+  const rows = days.flatMap(({ jobId, day, startAt, endAt }) => queries.map((search) => ({ jobId, projectId, priority: WORK.backfill, day, startAt, endAt, ...search })))
+    .filter(({ query, region, startAt }) => !kept.has(`${query}@${region}@${startAt.getTime()}`));
   await db.transaction(async (tx) => {
     await tx.delete(w).where(inArray(w.id, stale.map(({ id }) => id)));
     for (let i = 0; i < rows.length; i += 500) await tx.insert(w).values(rows.slice(i, i + 500));
@@ -78,9 +104,9 @@ export async function updateWaiting(projectId: number) {
 /** Search chosen days again, for example after changing keywords or to look for late videos. */
 export async function recheckDays(projectId: number, days: string[], label: string) {
   const db = await getDb();
-  const queries = await brandQueries(db, projectId, await youtubeSettings());
+  const queries = (await brandQueries(db, projectId, await youtubeSettings())).targeted;
   return addJob(db, projectId, 'reconcile', label, days.length <= 3 ? WORK.reconcile : WORK.backfill,
-    days.flatMap((day) => queries.map(({ query, groupIds }) => ({ query, groupIds, startAt: dayStart(day), endAt: dayStart(addDays(day, 1)), orderBy: 'date' }))));
+    days.flatMap((day) => queries.map((search) => ({ ...search, startAt: dayStart(day), endAt: dayStart(addDays(day, 1)), orderBy: 'date' }))));
 }
 
 const slotKey = (projectId: number) => `youtube_slot_${projectId}`;
@@ -97,10 +123,10 @@ export async function collectNow(projectId: number, kind: 'daily' | 'manual', no
   const [last] = await db.select({ end: sql<string | null>`max(${w.endAt})` }).from(w).innerJoin(youtubeCollectionJobs, eq(youtubeCollectionJobs.id, w.jobId))
     .where(and(eq(w.projectId, projectId), inArray(youtubeCollectionJobs.kind, ['daily', 'manual']), isNull(w.channelId), eq(w.status, 'done')));
   const since = new Date(Math.max(ago(now, 7).getTime(), Math.min(ago(now, 1).getTime(), last?.end ? new Date(last.end).getTime() : Infinity)));
-  const queries = await brandQueries(db, projectId, settings);
+  const queries = (await brandQueries(db, projectId, settings)).targeted;
   const channels = await db.select().from(youtubeBrandChannels).where(and(eq(youtubeBrandChannels.projectId, projectId), eq(youtubeBrandChannels.status, 'active')));
   const windows: NewWindow[] = [
-    ...queries.map(({ query, groupIds }) => ({ query, groupIds, startAt: since, endAt: now, orderBy: 'date' })),
+    ...queries.map((search) => ({ ...search, startAt: since, endAt: now, orderBy: 'date' })),
     // The first read of a channel goes back as far as the backfill; it costs units, not searches.
     ...channels.toSorted((a, b) => b.priority - a.priority).map(({ channelId, lastCheckedAt }) => ({ channelId, startAt: lastCheckedAt ? ago(lastCheckedAt, 2) : ago(now, 90), endAt: now })),
   ];
@@ -111,18 +137,20 @@ export async function collectNow(projectId: number, kind: 'daily' | 'manual', no
 }
 
 /**
- * Once a day: the two days before yesterday, one more day of the last week, and one day of the last month when
- * searches are left. Each recheck looks for videos YouTube listed late.
+ * Once a day: the two days before yesterday, which with the scheduled collections covers the last 72 hours; one more
+ * day of the last week, so that each is read again within four days; a worldwide search of the last 72 hours; and one
+ * day of the last month when searches are left. Each recheck looks for videos YouTube listed late.
  */
 async function dailyRechecks(projectId: number, now: Date) {
   const today = istDay(now);
   const turn = Math.floor(now.getTime() / DAY_MS);
-  await recheckDays(projectId, [addDays(today, -2), addDays(today, -(3 + turn % 5))], 'Daily recheck of the last week');
+  await recheckDays(projectId, [addDays(today, -2), addDays(today, -3), addDays(today, -(4 + turn % 4))], 'Daily recheck of the last week');
   const db = await getDb();
-  const queries = await brandQueries(db, projectId, await youtubeSettings());
+  const { targeted: queries, worldwide } = await brandQueries(db, projectId, await youtubeSettings());
+  await addJob(db, projectId, 'worldwide', 'Worldwide search of the last 72 hours', WORK.reconcile, worldwide.map((search) => ({ ...search, startAt: ago(now, 3), endAt: now, orderBy: 'date' })));
   const day = addDays(today, -(8 + turn % 23));
   await addJob(db, projectId, 'reconcile', 'Rolling recheck of the last month', WORK.extra,
-    queries.map(({ query, groupIds }) => ({ query, groupIds, startAt: dayStart(day), endAt: dayStart(addDays(day, 1)), orderBy: 'date' })));
+    queries.map((search) => ({ ...search, startAt: dayStart(day), endAt: dayStart(addDays(day, 1)), orderBy: 'date' })));
 }
 
 /** Add the collections that are due. The slot is remembered, so each scheduled time runs once, also after a restart. */
@@ -161,7 +189,7 @@ async function forget(videoIds: string[]) {
 export async function refreshVideos(settings: YoutubeSettings, limit = 500, now = new Date()) {
   const db = await getDb();
   const due = await db.select({ id: youtubeVideos.videoId }).from(youtubeVideos)
-    .where(or(lt(youtubeVideos.refreshedAt, ago(now, REFRESH_AFTER_DAYS)), and(gte(youtubeVideos.publishedAt, ago(now, 30)), lt(youtubeVideos.refreshedAt, ago(now, 1)))))
+    .where(or(isNull(youtubeVideos.statusReadAt), lt(youtubeVideos.refreshedAt, ago(now, REFRESH_AFTER_DAYS)), and(gte(youtubeVideos.publishedAt, ago(now, 30)), lt(youtubeVideos.refreshedAt, ago(now, 1)))))
     .orderBy(asc(youtubeVideos.refreshedAt)).limit(limit);
   let removed = 0;
   for (let i = 0; i < due.length; i += 50) {
@@ -289,6 +317,8 @@ export async function applyRetention(now = new Date()) {
   await db.delete(youtubeVideoStatistics).where(lt(youtubeVideoStatistics.day, istDay(ago(now, DELETE_AFTER_DAYS))));
   const stale = await db.select({ id: youtubeVideos.videoId }).from(youtubeVideos).where(lt(youtubeVideos.refreshedAt, ago(now, DELETE_AFTER_DAYS))).limit(1000);
   await forget(stale.map(({ id }) => id));
+  await clearOldChannels(DELETE_AFTER_DAYS);
+  await db.delete(youtubeQuotaLedger).where(lt(youtubeQuotaLedger.day, istDay(ago(now, 90))));
   await db.delete(youtubeErrorLogs).where(lt(youtubeErrorLogs.at, ago(now, 90)));
   await db.delete(youtubeDiscoveryLogs).where(lt(youtubeDiscoveryLogs.at, ago(now, 180)));
   return stale.length;
@@ -339,6 +369,7 @@ export async function youtubeTick(options: { budgetMs?: number; maxWindows?: num
   try {
     await adoptEarlier(settings);
     await refreshVideos(settings);
+    await enrichChannels();
     for (const { videoId } of await commentsDue(settings, 40, new Date())) {
       if (Date.now() > until + 60_000) break;
       await readComments(videoId);
@@ -347,6 +378,9 @@ export async function youtubeTick(options: { budgetMs?: number; maxWindows?: num
     if (!(error instanceof QuotaError) && !(error instanceof YoutubeError)) throw error;
     console.error('[youtube]', error.message);
   }
+  // Apart from the calls to YouTube, so a used-up quota does not hold up what is already stored.
+  await classify();
+  await askAi().catch((error) => console.error('[youtube] AI geography:', error instanceof Error ? error.message : error));
   if ((await getMeta<string>(SWEEP_KEY)) !== istDay(new Date())) {
     await applyRetention();
     await setMeta(SWEEP_KEY, istDay(new Date()));

@@ -64,6 +64,7 @@ export const NAV: NavItem[] = [
   { section: 'Social', key: 'nav.socialSection' },
   { href: '/channels', label: 'Social channels', key: 'nav.channels', icon: Share2, primary: true, also: ['ugc', 'platforms', 'instagram', 'youtube', 'sentiment trend', 'hashtags'] },
   { href: '/youtube', label: 'YouTube', key: 'nav.youtube', icon: MonitorPlay, also: ['videos', 'creators', 'reviews', 'channels'] },
+  { href: '/youtube/geography', label: 'YouTube geography', key: 'nav.youtubeGeography', icon: Globe2, also: ['india', 'creator country', 'international creators', 'geographic', 'market'] },
   { href: '/social-accounts', label: 'Handles & accounts', key: 'nav.handles', icon: Users, also: ['owned accounts', 'handles', 'Instagram', 'Facebook', 'LinkedIn', 'X'] },
   { href: '/listening', label: 'Listening', key: 'nav.listening', icon: Ear, also: ['mentions', 'post', 'stream'] },
   { href: '/insights/instagram/overview', label: 'Instagram overview', key: 'nav.instagramOverview', icon: LayoutDashboard, also: ['owned', 'earned', 'stakeholders', 'hashtags', 'tagged'] },

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { and, desc, gte, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { mentions } from '@/lib/db/schema';
+import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { getBrandEvents, getCurrentProject } from '@/lib/data';
 import { callClaude, claudeAvailable, MODELS } from '@/lib/claude';
 import { projectCoverage } from '@/lib/one8-coverage';
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
   if (!question?.trim()) return NextResponse.json({ error: 'empty question' }, { status: 400 });
 
   const db = await getDb();
-  const { where: scope, active, revision } = projectCoverage(project);
+  const { where: scope, active, revision } = projectCoverage(project, (await getAgilitasScope())?.market);
   const d14 = new Date(Date.now() - 14 * 86400_000);
 
   // Aggregati di contesto

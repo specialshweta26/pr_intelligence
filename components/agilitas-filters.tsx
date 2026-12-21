@@ -7,6 +7,7 @@ import { intelligencePeriods, intelligenceScope } from '@/lib/intelligence-scope
 import { carriedScope, mergeAgilitasParams, agilitasKeys, agilitasPage, agilitasParams, agilitasScopeCookie, readAgilitasScope, usesDefaultPeriod } from '@/lib/agilitas-scope';
 import { sourceLabel } from '@/lib/source-label';
 import { brandName } from '@/lib/brand-name';
+import { geographyChoices } from '@/lib/geography-choices';
 
 const field = 'rounded-lg border border-white/10 bg-[var(--panel-2)] px-2 py-1.5 text-sm text-slate-200';
 const pill = (on: boolean) => `whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm transition ${
@@ -32,11 +33,10 @@ export function AgilitasFilters({ brands, currentId, sources }: {
   const allBrands = pathname === '/portfolio';
   const inEvidence = pathname.startsWith('/intelligence/evidence');
   // These pages choose or compare markets themselves.
-  const ownMarket = inEvidence || pathname === '/markets' || pathname === '/media/markets';
+  const ownMarket = inEvidence || pathname === '/markets' || pathname === '/media/markets' || pathname === '/youtube/geography';
   // Without a choice, a brand with an India rule opens on India and any other brand on every market.
   const mode = allBrands ? 'strict' : brands.find(({ id }) => id === brand)?.marketMode ?? 'all';
   const standard = mode === 'all' ? 'all' : 'in';
-  const markets = { in: 'India', unknown: 'Unconfirmed', other: 'Other countries', all: 'All markets' };
 
   useEffect(() => {
     if (!enabled) return;
@@ -120,10 +120,10 @@ export function AgilitasFilters({ brands, currentId, sources }: {
           <CalendarRange className="size-3.5" />{Object.hasOwn(presets, scope.period) ? 'More' : intelligencePeriods[scope.period]}
         </button>
       </div>
-      {!ownMarket && <select aria-label="Market" className={`${field} ml-auto`} value={scope.market ?? standard}
+      {!ownMarket && <select aria-label="Geography" title="The channel choices follow each YouTube channel’s country. Other sources join them when their publisher or language placed them." className={`${field} ml-auto`} value={scope.market ?? standard}
         onChange={(event) => change({ market: event.target.value === standard ? '' : event.target.value })}>
-        {Object.entries({ ...markets, ...(scope.market && !Object.hasOwn(markets, scope.market) ? { [scope.market]: scope.market.toUpperCase() } : {}) })
-          .filter(([value]) => value !== 'unknown' || mode !== 'home' || scope.market === 'unknown').map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        {Object.entries({ ...geographyChoices, ...(scope.market && !Object.hasOwn(geographyChoices, scope.market) ? { [scope.market]: scope.market.toUpperCase() } : {}) })
+          .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>}
       {!inEvidence && !allBrands && <select aria-label="Source" className={ownMarket ? `${field} ml-auto` : field} value={scope.source ?? ''} onChange={(event) => change({ source: event.target.value })}>
         <option value="">All sources</option>

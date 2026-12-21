@@ -4,7 +4,7 @@ import { getDb } from '@/lib/db';
 import { mentions, projects } from '@/lib/db/schema';
 import { one8BrandPattern as brand, one8RestaurantPattern } from '@/lib/one8-brand';
 import { getAgilitasScope, agilitasMentionWhere } from '@/lib/agilitas-scope-server';
-import { defaultMarket, marketWhere, placedSql } from '@/lib/markets';
+import { defaultMarket, placedWhere } from '@/lib/markets';
 import { compilePlan, fold, requiredGroups, type CompiledQuery } from '@/lib/query-plan';
 
 export function isOne8Project(project: Pick<typeof projects.$inferSelect, 'name' | 'queryPlan'>) {
@@ -35,7 +35,7 @@ type CoverageProject = Pick<typeof projects.$inferSelect, 'id' | 'name' | 'query
 
 /** Keeps the items of one market. Without a choice, the brand's own default applies. */
 export const mentionMarketWhere = (project: { marketMode?: string | null }, market: string | undefined = defaultMarket(project.marketMode)) =>
-  marketWhere(sql`split_part(${placedSql(project.marketMode)}, ':', 1)`, market);
+  placedWhere(project.marketMode, market);
 
 /** `market` overrides the market the brand opens on. `all` reads every country. */
 export function projectCoverage(project: CoverageProject, market: string | undefined = defaultMarket(project.marketMode)) {
@@ -77,7 +77,7 @@ export async function loadProjectCoverage(projectId: number, window: 'current' |
   }
   const revision = createHash('sha256').update(JSON.stringify([coverage.revision, filters.from, filters.to, filters.source, window]))
     .digest('hex').slice(0, 16);
-  return { ...coverage, where: and(coverage.where, agilitasMentionWhere(filters, window))!, revision, filters, baseWhere: coverage.where };
+  return { ...coverage, where: and(coverage.where, agilitasMentionWhere({ ...filters, market: 'all' }, window))!, revision, filters, baseWhere: coverage.where };
 }
 
 export function coverageCacheSuffix(revision: string | null) {

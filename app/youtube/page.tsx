@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { eq } from 'drizzle-orm';
+import { and, desc, eq, like } from 'drizzle-orm';
 import { TrendChart } from '@/components/trend-chart';
 import { EmptyState, KpiCard, PageHeader } from '@/components/ui';
 import { agilitasDayCount } from '@/lib/agilitas-scope';
@@ -8,6 +8,9 @@ import { getCurrentProject } from '@/lib/data';
 import { getDb } from '@/lib/db';
 import { youtubeBrandSettings } from '@/lib/db/schema';
 import { intelligenceScope } from '@/lib/intelligence-scope';
+import { defaultMarket, marketLabel } from '@/lib/markets';
+import { geographyChoices } from '@/lib/geography-choices';
+import { youtubeAuditLogs } from '@/lib/db/schema';
 import { editorOf } from '@/lib/youtube/access';
 import { CATEGORIES, type Category } from '@/lib/youtube/relevance';
 import { olderFoundRecently, overview, videoDetail, videoList, videosPerPage, type VideoFilters } from '@/lib/youtube/report';
@@ -31,10 +34,11 @@ export default async function YoutubePage({ searchParams }: { searchParams: Prom
     category: category && category in CATEGORIES ? category as Category : undefined, group: Number(read('group')) || undefined, channel: read('channel')?.match(/^[\w-]{10,40}$/)?.[0],
     side: read('side') === 'official' ? 'official' : read('side') === 'others' ? 'others' : undefined, review: read('review') === 'pending' ? 'pending' : undefined,
     found: read('found') === 'late' ? 'late' : undefined, show: read('show') === 'all' ? 'all' : read('show') === 'irrelevant' ? 'irrelevant' : undefined, q: read('q')?.slice(0, 100),
+    market: scope.market ?? defaultMarket(project.marketMode), topic: read('topic')?.slice(0, 80), country: read('country')?.match(/^(?:[A-Z]{2}|unknown)$/)?.[0], sentiment: read('sentiment')?.match(/^[a-z]{3,12}$/)?.[0],
   };
   const order = read('order') === 'views' ? 'views' : read('order') === 'found' ? 'found' : 'newest';
   const page = Math.max(1, Math.floor(Number(read('page')) || 1));
-  const keys = ['by', 'category', 'group', 'channel', 'side', 'review', 'found', 'show', 'q', 'order'] as const;
+  const keys = ['by', 'category', 'group', 'channel', 'side', 'review', 'found', 'show', 'topic', 'country', 'sentiment', 'q', 'order'] as const;
   /** The same page with other filters. The dates and brand travel on their own, in the bar at the top. */
   const href = (change: Record<string, string | number | undefined>, keep = true) => {
     const next = new URLSearchParams();
@@ -42,19 +46,21 @@ export default async function YoutubePage({ searchParams }: { searchParams: Prom
     for (const [key, value] of Object.entries(change)) if (value === undefined) next.delete(key); else next.set(key, String(value));
     return `/youtube?${next}#videos`;
   };
-  const dayHref = (day: string, side: string) => `/youtube?${new URLSearchParams({ rs: '1', brand: String(project.id), period: 'custom', start: day, end: day, side, ...(filters.by === 'found' ? { by: 'found' } : {}) })}#videos`;
+  const dayHref = (day: string, side: string) => `/youtube?${new URLSearchParams({ rs: '1', brand: String(project.id), period: 'custom', start: day, end: day, side, ...(scope.market ? { market: scope.market } : {}), ...(filters.by === 'found' ? { by: 'found' } : {}) })}#videos`;
 
   const videoId = read('video')?.match(/^[\w-]{11}$/)?.[0];
   if (videoId) {
     const detail = await videoDetail(project.id, videoId);
-    const { groups } = await overview(project.id, filters, settings.lateHours);
+    const [{ groups }, history] = await Promise.all([overview(project.id, filters, settings.lateHours),
+      (await getDb()).select().from(youtubeAuditLogs).where(and(eq(youtubeAuditLogs.action, 'Video market corrected'), like(youtubeAuditLogs.detail, `${videoId.replace(/_/g, '\\_')}:%`))).orderBy(desc(youtubeAuditLogs.at)).limit(10)]);
     return <div>
       <PageHeader title="YouTube" subtitle={`One video found for ${project.name}`} /><YoutubeTabs here="/youtube" />
       <Link href={href({}, true)} className="text-sm text-sky-300 hover:underline">← All videos</Link>
       {detail ? <section className="panel mt-3 p-4">
-        <VideoRow video={detail.video} link={detail.link} detailHref="" groups={new Map(groups.map(({ id, name }) => [id, name]))} canEdit={canEdit} open />
+        <VideoRow {...detail} detailHref="" groups={new Map(groups.map(({ id, name }) => [id, name]))} canEdit={canEdit} open />
         {detail.video.description && <details className="mt-2 text-sm text-slate-300"><summary className="cursor-pointer text-slate-400">Description</summary><p className="mt-2 whitespace-pre-wrap break-words">{detail.video.description}</p></details>}
         <p className="mt-2 text-xs text-slate-500">Details and figures last read from YouTube on {stamp.format(detail.video.refreshedAt)}.</p>
+        {history.length > 0 && <><h2 className="mt-5 text-sm font-semibold">Corrections</h2><ul className="text-xs text-slate-400">{history.map((row) => <li key={row.id}>{stamp.format(row.at)} · {row.detail?.split(': ').slice(1).join(': ')}</li>)}</ul></>}
         <h2 className="mt-5 text-sm font-semibold">Comments on YouTube</h2>
         <p className="mb-2 text-xs text-slate-400">{detail.video.commentsOff ? 'The uploader has turned comments off.' : detail.video.commentsReadAt ? `Read on ${stamp.format(detail.video.commentsReadAt)}. The newest 200 are shown, as written: no sentiment or other score is worked out from them.` : 'Not read yet. Comments are collected for relevant recent videos.'}</p>
         <ul className="divide-y divide-white/10">{detail.comments.map((comment) => <li key={comment.commentId} className={`py-2 text-sm ${comment.parentId ? 'pl-6' : ''}`}>
@@ -65,7 +71,7 @@ export default async function YoutubePage({ searchParams }: { searchParams: Prom
     </div>;
   }
 
-  const base: VideoFilters = { from: filters.from, to: filters.to, by: filters.by };
+  const base: VideoFilters = { from: filters.from, to: filters.to, by: filters.by, market: filters.market };
   const [{ facts, categories, channels, groups, days }, list, top, older] = await Promise.all([
     overview(project.id, base, settings.lateHours), videoList(project.id, filters, settings.lateHours, order, page),
     videoList(project.id, base, settings.lateHours, 'views'), olderFoundRecently(project.id),
@@ -125,6 +131,10 @@ export default async function YoutubePage({ searchParams }: { searchParams: Prom
         <Link href={href({ show: undefined, review: undefined })} className={chip(!filters.show && !filters.review)}>Relevant</Link>
         <Link href={href({ show: 'irrelevant', review: undefined, category: undefined })} className={chip(filters.show === 'irrelevant')}>Left out</Link>
         <Link href={href({ review: 'pending', show: undefined, category: undefined })} className={chip(filters.review === 'pending')}>To review</Link>
+        {filters.market && filters.market !== 'all' && <span className={chip(true)}>{geographyChoices[filters.market as keyof typeof geographyChoices] ?? marketLabel(filters.market)}</span>}
+        {filters.topic && <span className={chip(true)}>Tag: {filters.topic}</span>}
+        {filters.country && <span className={chip(true)}>Channel country: {filters.country === 'unknown' ? 'unknown' : marketLabel(filters.country.toLowerCase())}</span>}
+        {filters.sentiment && <span className={chip(true)}>Sentiment: {filters.sentiment}</span>}
         {narrowed && <Link href={href({}, false)} className="text-xs text-sky-300 hover:underline">Clear filters</Link>}
         <form className="ml-auto flex gap-2" action="/youtube#videos">
           {keys.filter((key) => key !== 'q' && key !== 'order' && read(key)).map((key) => <input key={key} type="hidden" name={key} value={read(key)} />)}
@@ -132,7 +142,7 @@ export default async function YoutubePage({ searchParams }: { searchParams: Prom
           <select name="order" defaultValue={order} aria-label="Order" className={field}><option value="newest">Newest first</option><option value="views">Most viewed</option><option value="found">Latest found</option></select>
           <button className="rounded-lg border border-white/15 px-3 text-sm">Show</button></form>
       </div>
-      <div className="mt-2 divide-y divide-white/10">{list.rows.map(({ video, link }) => <VideoRow key={video.videoId} video={video} link={link} detailHref={href({ video: video.videoId }).replace('#videos', '')} groups={names} canEdit={canEdit} />)}</div>
+      <div className="mt-2 divide-y divide-white/10">{list.rows.map((row) => <VideoRow key={row.video.videoId} {...row} detailHref={href({ video: row.video.videoId }).replace('#videos', '')} groups={names} canEdit={canEdit} />)}</div>
       {!list.rows.length && <p className="py-6 text-center text-sm text-slate-400">No videos match these dates and filters.</p>}
       {list.total > videosPerPage && <p className="mt-3 flex justify-between text-sm">{page > 1 ? <Link className="text-sky-300" href={href({ page: page - 1 })}>← Previous</Link> : <span />}<span className="text-slate-400">Page {page} of {Math.ceil(list.total / videosPerPage)}</span>{page * videosPerPage < list.total ? <Link className="text-sky-300" href={href({ page: page + 1 })}>Next →</Link> : <span />}</p>}
     </section>

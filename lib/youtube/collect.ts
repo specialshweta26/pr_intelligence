@@ -5,6 +5,7 @@ import {
   youtubeDiscoveryLogs, youtubeKeywordGroups, youtubeVideos, youtubeVideoStatistics,
 } from '@/lib/db/schema';
 import { youtubeApi, YoutubeError, type ChannelItem, type PlaylistPage, type SearchPage, type VideoItem } from './api';
+import { channelRow } from './enrich';
 import { QuotaError } from './quota';
 import { judge, type BrandRules } from './relevance';
 import { youtubeSettings, type YoutubeSettings } from './settings';
@@ -32,16 +33,19 @@ export function videoRow(item: VideoItem, now = new Date()): VideoRow | null {
     videoId: item.id, channelId: s.channelId ?? null, channelTitle: s.channelTitle ?? null, title: s.title ?? '(no title)',
     description: s.description?.slice(0, 5000) ?? null, tags: s.tags?.slice(0, 60) ?? null, thumbnail: (t?.medium ?? t?.high ?? t?.default)?.url ?? null,
     publishedAt, durationSeconds: duration(item.contentDetails?.duration), liveStatus: s.liveBroadcastContent ?? null,
-    language: (s.defaultAudioLanguage ?? s.defaultLanguage)?.slice(0, 2) ?? null,
+    language: (s.defaultAudioLanguage ?? s.defaultLanguage)?.slice(0, 2) ?? null, defaultLanguage: s.defaultLanguage ?? null, audioLanguage: s.defaultAudioLanguage ?? null,
+    regionAllowed: item.contentDetails?.regionRestriction?.allowed ?? null, regionBlocked: item.contentDetails?.regionRestriction?.blocked ?? null, privacy: item.status?.privacyStatus ?? null,
+    recordingPlace: item.recordingDetails?.locationDescription || null, recordingLatitude: item.recordingDetails?.location?.latitude ?? null, recordingLongitude: item.recordingDetails?.location?.longitude ?? null,
+    statusReadAt: now,
     views: num(item.statistics?.viewCount), likes: num(item.statistics?.likeCount), comments: num(item.statistics?.commentCount), refreshedAt: now,
   };
 }
 
 /** Details of up to 50 videos in one call, which costs 1 unit. Videos YouTube no longer returns are gone or private. */
-export async function readVideos(ids: string[], priority: number, windowId?: number) {
+export async function readVideos(ids: string[], priority: number, windowId?: number, projectId?: number) {
   const out: VideoItem[] = [];
   for (let i = 0; i < ids.length; i += 50) {
-    const page = await youtubeApi<{ items?: VideoItem[] }>('videos', { part: 'snippet,contentDetails,statistics', id: ids.slice(i, i + 50).join(','), maxResults: 50 }, { priority, windowId });
+    const page = await youtubeApi<{ items?: VideoItem[] }>('videos', { part: 'snippet,contentDetails,statistics,status,recordingDetails', id: ids.slice(i, i + 50).join(','), maxResults: 50 }, { priority, windowId, projectId });
     out.push(...page.items ?? []);
   }
   return out;
@@ -55,7 +59,8 @@ export async function saveVideos(rows: VideoRow[]) {
     set: {
       channelId: sql`excluded.channel_id`, channelTitle: sql`excluded.channel_title`, title: sql`excluded.title`, description: sql`excluded.description`,
       tags: sql`excluded.tags`, thumbnail: sql`excluded.thumbnail`, durationSeconds: sql`excluded.duration_seconds`, liveStatus: sql`excluded.live_status`,
-      language: sql`excluded.language`, views: sql`excluded.views`, likes: sql`excluded.likes`, comments: sql`excluded.comments`,
+      language: sql`excluded.language`, defaultLanguage: sql`excluded.default_language`, audioLanguage: sql`excluded.audio_language`, regionAllowed: sql`excluded.region_allowed`, regionBlocked: sql`excluded.region_blocked`,
+      privacy: sql`excluded.privacy`, recordingPlace: sql`excluded.recording_place`, recordingLatitude: sql`excluded.recording_latitude`, recordingLongitude: sql`excluded.recording_longitude`, statusReadAt: sql`excluded.status_read_at`, views: sql`excluded.views`, likes: sql`excluded.likes`, comments: sql`excluded.comments`,
       refreshedAt: sql`excluded.refreshed_at`, lastSeenAt: sql`now()`,
     },
   }).returning({ videoId: youtubeVideos.videoId, isNew: sql<boolean>`(xmax = 0)` });
@@ -158,7 +163,7 @@ async function savePage(window: Window, kind: string, ids: string[], rules: Bran
   const db = await getDb();
   const unique = [...new Set(ids)];
   if (!unique.length) return { newVideos: 0, newToBrand: 0 };
-  const items = await readVideos(unique, window.priority, window.id);
+  const items = await readVideos(unique, window.priority, window.id, window.projectId);
   // The dates asked for are only a request: a video's own publish time decides whether it belongs here.
   const rows = items.map((item) => videoRow(item)).filter((row) => row !== null)
     .filter(({ publishedAt }) => publishedAt >= window.startAt && publishedAt < window.endAt);
@@ -198,7 +203,7 @@ const EXTRA = 5;
 async function searchAgain(window: Window) {
   const db = await getDb();
   const extra = (query: string | null, groupIds: number[], orderBy: string) => ({
-    jobId: window.jobId, projectId: window.projectId, groupIds, query, orderBy, priority: EXTRA, day: window.day, startAt: window.startAt, endAt: window.endAt, parentId: window.id,
+    jobId: window.jobId, projectId: window.projectId, groupIds, query, region: window.region, orderBy, priority: EXTRA, day: window.day, startAt: window.startAt, endAt: window.endAt, parentId: window.id,
   });
   const rows = ['relevance', 'date', 'viewCount'].filter((order) => order !== window.orderBy).map((order) => extra(window.query, window.groupIds, order));
   if (window.groupIds.length > 1) {
@@ -219,11 +224,11 @@ export async function processWindow(window: Window, now = () => new Date()): Pro
   await set(window.id, { status: 'running', startedAt: now(), attempts: window.attempts + 1, error: null });
   let { pageToken, pages, results, newVideos, newToBrand } = window;
   try {
-    const playlist = window.channelId ? await uploadsPlaylist(window.channelId, window.priority) : null;
+    const playlist = window.channelId ? await uploadsPlaylist(window.channelId, window.priority, window.projectId) : null;
     for (;;) {
       let ids: string[], next: string | undefined, reachedStart = false;
       if (window.channelId) {
-        const page = await youtubeApi<PlaylistPage>('playlistItems', { part: 'contentDetails', playlistId: playlist!, maxResults: 50, pageToken: pageToken ?? undefined }, { priority: window.priority, windowId: window.id });
+        const page = await youtubeApi<PlaylistPage>('playlistItems', { part: 'contentDetails', playlistId: playlist!, maxResults: 50, pageToken: pageToken ?? undefined }, { priority: window.priority, windowId: window.id, projectId: window.projectId });
         const items = page.items ?? [];
         // Uploads come newest first: stop at the first one older than the window.
         ids = items.filter(({ contentDetails: c }) => c?.videoId && new Date(c.videoPublishedAt ?? 0) >= window.startAt && new Date(c.videoPublishedAt!) < window.endAt).map(({ contentDetails }) => contentDetails!.videoId!);
@@ -232,8 +237,8 @@ export async function processWindow(window: Window, now = () => new Date()): Pro
       } else {
         const page = await youtubeApi<SearchPage>('search', {
           part: 'snippet', type: 'video', q: window.query ?? '', maxResults: 50, order: window.orderBy, publishedAfter: rfc3339(window.startAt), publishedBefore: rfc3339(window.endAt),
-          pageToken: pageToken ?? undefined, ...await region(window.projectId),
-        }, { priority: window.priority, windowId: window.id });
+          pageToken: pageToken ?? undefined, regionCode: window.region || undefined, relevanceLanguage: await language(window.projectId),
+        }, { priority: window.priority, windowId: window.id, projectId: window.projectId });
         ids = (page.items ?? []).flatMap((item) => item.id?.videoId ? [item.id.videoId] : []);
         next = page.nextPageToken;
       }
@@ -249,7 +254,7 @@ export async function processWindow(window: Window, now = () => new Date()): Pro
       if (parts) {
         // Too many results for one window: shorter ones find what this one cut off. Videos already read are kept.
         await (await getDb()).insert(youtubeCollectionWindows).values(parts.map((part) => ({
-          jobId: window.jobId, projectId: window.projectId, groupIds: window.groupIds, query: window.query, priority: window.priority,
+          jobId: window.jobId, projectId: window.projectId, groupIds: window.groupIds, query: window.query, region: window.region, priority: window.priority,
           day: istDay(new Date(part.end.getTime() - 1000)), startAt: part.start, endAt: part.end, orderBy: window.orderBy, parentId: window.id,
         })));
         await set(window.id, { status: 'split', pages, results, newVideos, newToBrand, pageToken: null, finishedAt: now(), error: `More results than ${settings.splitAfterPages} pages: split into ${parts.length} shorter windows.` });
@@ -279,33 +284,28 @@ export async function processWindow(window: Window, now = () => new Date()): Pro
   }
 }
 
-const regions = new Map<number, { at: number; value: Record<string, string> }>();
-async function region(projectId: number) {
-  const known = regions.get(projectId);
-  if (known && Date.now() - known.at < 60_000) return known.value;
-  const [row] = await (await getDb()).select({ region: youtubeBrandSettings.regionCode, language: youtubeBrandSettings.relevanceLanguage }).from(youtubeBrandSettings).where(eq(youtubeBrandSettings.projectId, projectId));
-  const value: Record<string, string> = { ...(row?.region ? { regionCode: row.region } : {}), ...(row?.language ? { relevanceLanguage: row.language } : {}) };
-  regions.set(projectId, { at: Date.now(), value });
-  return value;
+/** The language a brand asks YouTube to prefer, if any. The country is kept with each search. */
+async function language(projectId: number) {
+  const [row] = await (await getDb()).select({ language: youtubeBrandSettings.relevanceLanguage }).from(youtubeBrandSettings).where(eq(youtubeBrandSettings.projectId, projectId));
+  return row?.language ?? undefined;
 }
 
 /** A channel's uploads playlist, read from YouTube the first time. */
-export async function uploadsPlaylist(channelId: string, priority: number) {
+export async function uploadsPlaylist(channelId: string, priority: number, projectId?: number) {
   const db = await getDb();
   const [known] = await db.select().from(youtubeChannels).where(eq(youtubeChannels.channelId, channelId));
   if (known?.uploadsPlaylist) return known.uploadsPlaylist;
-  const channel = await readChannel({ id: channelId }, priority);
+  const channel = await readChannel({ id: channelId }, priority, projectId);
   if (!channel?.uploadsPlaylist) throw new YoutubeError('YouTube has no such channel, or it has no public uploads.', 404, 'channelNotFound');
   return channel.uploadsPlaylist;
 }
 
 /** Look a channel up by id or @handle and save it. */
-export async function readChannel(by: { id: string } | { handle: string }, priority: number) {
-  const page = await youtubeApi<{ items?: ChannelItem[] }>('channels', { part: 'snippet,contentDetails', ...('id' in by ? { id: by.id } : { forHandle: by.handle }) }, { priority });
+export async function readChannel(by: { id: string } | { handle: string }, priority: number, projectId?: number) {
+  const page = await youtubeApi<{ items?: ChannelItem[] }>('channels', { part: 'snippet,contentDetails,brandingSettings', ...('id' in by ? { id: by.id } : { forHandle: by.handle }) }, { priority, projectId });
   const item = page.items?.[0];
   if (!item) return null;
-  const row = { channelId: item.id, title: item.snippet?.title ?? null, handle: item.snippet?.customUrl ?? null, uploadsPlaylist: item.contentDetails?.relatedPlaylists?.uploads ?? null,
-    thumbnail: item.snippet?.thumbnails?.default?.url ?? null, refreshedAt: new Date() };
+  const row = channelRow(item);
   await (await getDb()).insert(youtubeChannels).values(row).onConflictDoUpdate({ target: youtubeChannels.channelId, set: { ...row, channelId: undefined } });
   return row;
 }

@@ -58,7 +58,7 @@ function collection({ project, scope, instagramAccounts, homeAccounts, withoutDi
   if (scope.kind) conditions.push(sql`kind = ${scope.kind}`);
   if (scope.source) conditions.push(sql`platform = ${scope.source}`);
   if (scope.account) conditions.push(sql`kind = 'audience'`);
-  const inMarket = marketWhere(sql`market`, scope.market);
+  const inMarket = marketWhere(sql`market`, sql`basis`, scope.market);
   if (inMarket) conditions.push(inMarket);
   if (scope.basis) conditions.push(sql`basis = ${scope.basis}`);
   if (scope.author) conditions.push(sql`author = ${scope.author}`);

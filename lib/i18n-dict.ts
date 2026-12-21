@@ -89,6 +89,7 @@ const IT: Record<string, string> = {
   'nav.dataHealth': 'Salute dei dati',
   'nav.youtube': 'YouTube',
   'nav.youtubeHealth': 'Raccolta YouTube',
+  'nav.youtubeGeography': 'Geografia YouTube',
   'nav.beyondSection': 'Oltre le menzioni',
   'nav.reviews': 'Recensioni',
   'nav.sport': 'Sport',

@@ -1,7 +1,8 @@
 import { cfg } from '@/lib/connector-config';
 import { getDb } from '@/lib/db';
-import { youtubeErrorLogs } from '@/lib/db/schema';
-import { blockQuota, nextQuotaReset, QuotaError, spend } from './quota';
+import { sql } from 'drizzle-orm';
+import { youtubeErrorLogs, youtubeQuotaLedger } from '@/lib/db/schema';
+import { blockQuota, nextQuotaReset, quotaDay, QuotaError, spend } from './quota';
 
 // The official YouTube Data API v3 only. The key stays on the server and never appears in an error or a log.
 
@@ -27,7 +28,7 @@ type ApiErrorBody = { error?: { message?: string; errors?: { reason?: string }[]
  * growing pauses; a used-up daily quota stops every request until it starts again.
  */
 export async function youtubeApi<T>(endpoint: 'search' | 'videos' | 'channels' | 'playlistItems' | 'commentThreads' | 'comments',
-  params: Record<string, string | number | undefined>, options: { priority: number; windowId?: number }): Promise<T> {
+  params: Record<string, string | number | undefined>, options: { priority: number; windowId?: number; projectId?: number }): Promise<T> {
   const key = cfg('YOUTUBE_API_KEY')?.trim();
   if (!key) throw new YoutubeError('Add a YouTube API key in Settings → Sources → YouTube.', 0, 'noKey');
   const query = new URLSearchParams();
@@ -38,6 +39,7 @@ export async function youtubeApi<T>(endpoint: 'search' | 'videos' | 'channels' |
   for (let attempt = 0; ; attempt++) {
     // Every try counts against the quota, as YouTube counts it.
     await spend(endpoint === 'search' ? 'search' : 'general', 1, options.priority);
+    await note(endpoint, options.projectId, options.windowId);
     let status = 0, reason = 'network', message = '';
     try {
       const response = await transport(`${BASE}/${endpoint}?${query}`);
@@ -63,6 +65,13 @@ export async function youtubeApi<T>(endpoint: 'search' | 'videos' | 'channels' |
   }
 }
 
+/** One line a day for each endpoint, brand and search, so the page on collection can say what used the quota. */
+async function note(endpoint: string, projectId = 0, windowId = 0) {
+  const l = youtubeQuotaLedger;
+  await (await getDb()).insert(l).values({ day: quotaDay(), endpoint, projectId, windowId, calls: 1 })
+    .onConflictDoUpdate({ target: [l.day, l.endpoint, l.projectId, l.windowId], set: { calls: sql`${l.calls} + 1` } });
+}
+
 async function log(endpoint: string, status: number, reason: string, message: string, windowId?: number) {
   await (await getDb()).insert(youtubeErrorLogs).values({ endpoint, status, reason, message, windowId }).catch(() => {});
 }
@@ -73,10 +82,13 @@ export type VideoItem = {
   id: string;
   snippet?: { title?: string; description?: string; tags?: string[]; channelId?: string; channelTitle?: string; publishedAt?: string;
     defaultAudioLanguage?: string; defaultLanguage?: string; liveBroadcastContent?: string; thumbnails?: Record<string, { url?: string }> };
-  contentDetails?: { duration?: string };
+  contentDetails?: { duration?: string; regionRestriction?: { allowed?: string[]; blocked?: string[] } };
+  status?: { privacyStatus?: string };
+  /** YouTube stopped filling the place in for most videos; what it does return is kept. */
+  recordingDetails?: { locationDescription?: string; location?: { latitude?: number; longitude?: number } };
   statistics?: { viewCount?: string; likeCount?: string; commentCount?: string };
 };
-export type ChannelItem = { id: string; snippet?: { title?: string; customUrl?: string; thumbnails?: Record<string, { url?: string }> }; contentDetails?: { relatedPlaylists?: { uploads?: string } } };
+export type ChannelItem = { id: string; brandingSettings?: { channel?: { country?: string; keywords?: string; defaultLanguage?: string } }; snippet?: { title?: string; customUrl?: string; description?: string; country?: string; defaultLanguage?: string; thumbnails?: Record<string, { url?: string }> }; contentDetails?: { relatedPlaylists?: { uploads?: string } } };
 export type PlaylistPage = { items?: { contentDetails?: { videoId?: string; videoPublishedAt?: string } }[]; nextPageToken?: string };
 type CommentSnippet = { textOriginal?: string; textDisplay?: string; authorDisplayName?: string; authorChannelId?: { value?: string }; likeCount?: number; publishedAt?: string; updatedAt?: string; parentId?: string };
 export type CommentItem = { id: string; snippet?: CommentSnippet };

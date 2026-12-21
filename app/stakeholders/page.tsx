@@ -5,7 +5,7 @@ import { PageHeader, EmptyState } from '@/components/ui';
 import { getT } from '@/lib/i18n';
 import { StakeholderMap } from '@/components/stakeholder-map';
 import { SectionTabs } from '@/components/section-tabs';
-import { projectCoverage } from '@/lib/one8-coverage';
+import { loadProjectCoverage } from '@/lib/one8-coverage';
 
 export const metadata = { title: 'Stakeholder map' };
 
@@ -14,8 +14,9 @@ export default async function StakeholdersPage() {
   const project = await getCurrentProject();
   if (!project) return <EmptyState message={t('ui.noProject', 'No project configured.')} />;
   const db = await getDb();
-  const { where: scope } = projectCoverage(project);
-  const d14 = new Date(Date.now() - 14 * 86400_000).toISOString();
+  const { where: scope, filters } = await loadProjectCoverage(project.id);
+  // The dates of the filter bar when it has any, else the last two weeks.
+  const d14 = filters?.from ?? new Date(Date.now() - 14 * 86400_000).toISOString();
 
   // Entità nominate nei contenuti (estratte dall'analisi AI)
   const entities = await db.execute(sql`

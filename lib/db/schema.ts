@@ -891,6 +891,10 @@ export const youtubeBrandSettings = pgTable('youtube_brand_settings', {
   /** A plain brand name must appear with one of these, when set (Lotto with shoes, football, sportswear...). */
   contextTerms: jsonb('context_terms').$type<string[]>().notNull().default([]),
   regionCode: text('region_code'),
+  /** Countries searched for, India unless changed. Each one is a search of its own. */
+  targetCountries: jsonb('target_countries').$type<string[]>().notNull().default(['IN']),
+  /** Searches without a country: off, once a day, or also for each day of the backfill. */
+  worldwide: text('worldwide').$type<'off' | 'daily' | 'backfill'>().notNull().default('daily'),
   relevanceLanguage: text('relevance_language'),
   backfillDays: integer('backfill_days').notNull().default(90),
   backfillPaused: boolean('backfill_paused').notNull().default(false),
@@ -920,7 +924,54 @@ export const youtubeChannels = pgTable('youtube_channels', {
   uploadsPlaylist: text('uploads_playlist'),
   thumbnail: text('thumbnail'),
   refreshedAt: timestamp('refreshed_at', { withTimezone: true }),
+  /** What the channel states. Null: it states none, or detailsReadAt is null and it was not asked yet. */
+  country: text('country'),
+  description: text('description'),
+  keywords: text('keywords'),
+  defaultLanguage: text('default_language'),
+  detailsReadAt: timestamp('details_read_at', { withTimezone: true }),
+  /** YouTube no longer returns this channel. */
+  missing: boolean('missing').notNull().default(false),
+}, (table) => [index('youtube_channels_details').on(table.detailsReadAt)]);
+
+const verdict = () => ({
+  country: text('country'),
+  status: text('status').$type<import('@/lib/youtube/geography').GeoStatus>().notNull().default('UNKNOWN'),
+  /** Evidence added up by rule, 0 to 1. Not a measured probability. Null when declared or without evidence. */
+  score: doublePrecision('score'),
+  level: text('level').notNull().default('none'),
+  evidence: jsonb('evidence').$type<import('@/lib/youtube/geography').Evidence[]>().notNull().default([]),
+  explanation: text('explanation').notNull().default(''),
+  method: text('method').notNull().default('none'),
+  version: text('version').notNull(),
+  /** Set by a person: never changed by the rules. */
+  manual: boolean('manual').notNull().default(false),
+  classifiedAt: timestamp('classified_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Where a channel is: declared by it or worked out from its own page (lib/youtube/geography). */
+export const youtubeChannelGeography = pgTable('youtube_channel_geography', { channelId: text('channel_id').primaryKey(), ...verdict() });
+
+/** Which market a video is for, and the one segment it is counted in. The verdict's columns are about the market. */
+export const youtubeVideoGeography = pgTable('youtube_video_geography', {
+  videoId: text('video_id').primaryKey().references(() => youtubeVideos.videoId, { onDelete: 'cascade' }),
+  ...verdict(),
+  segment: text('segment').$type<import('@/lib/youtube/geography').Segment>().notNull().default('unknown'),
+  /** The segment as `code:how`, read by the market filter of every page (lib/markets). */
+  placed: text('placed').notNull().default('unknown:checked'),
+  recordingCountry: text('recording_country'),
+  ai: jsonb('ai').$type<import('@/lib/youtube/geography').AiAnswer>(),
+}, (table) => [index('youtube_video_geography_segment').on(table.segment)]);
+
+/** Every call by day, endpoint, brand and search window. The window holds the keywords and the job. */
+export const youtubeQuotaLedger = pgTable('youtube_quota_ledger', {
+  day: date('day').notNull(),
+  endpoint: text('endpoint').notNull(),
+  /** 0 when the call served no single brand or window. */
+  projectId: integer('project_id').notNull().default(0),
+  windowId: integer('window_id').notNull().default(0),
+  calls: integer('calls').notNull().default(0),
+}, (table) => [primaryKey({ columns: [table.day, table.endpoint, table.projectId, table.windowId] })]);
 
 /** Channels watched for a brand, and channels suggested because they published relevant videos. */
 export const youtubeBrandChannels = pgTable('youtube_brand_channels', {
@@ -951,6 +1002,18 @@ export const youtubeVideos = pgTable('youtube_videos', {
   /** none, live or upcoming, as YouTube reports it. */
   liveStatus: text('live_status'),
   language: text('language'),
+  defaultLanguage: text('default_language'),
+  audioLanguage: text('audio_language'),
+  /** Countries YouTube limits the video to, or blocks it in. Both null: no limits, once statusReadAt is set. */
+  regionAllowed: jsonb('region_allowed').$type<string[]>(),
+  regionBlocked: jsonb('region_blocked').$type<string[]>(),
+  /** public, unlisted or private, as YouTube reports it. */
+  privacy: text('privacy'),
+  recordingPlace: text('recording_place'),
+  recordingLatitude: doublePrecision('recording_latitude'),
+  recordingLongitude: doublePrecision('recording_longitude'),
+  /** When limits, privacy and recording place were read. Null: not asked yet, which is not the same as none. */
+  statusReadAt: timestamp('status_read_at', { withTimezone: true }),
   views: doublePrecision('views'),
   likes: doublePrecision('likes'),
   comments: doublePrecision('comments'),
@@ -1036,6 +1099,8 @@ export const youtubeCollectionWindows = pgTable('youtube_collection_windows', {
   groupIds: jsonb('group_ids').$type<number[]>().notNull().default([]),
   channelId: text('channel_id'),
   query: text('query'),
+  /** The country asked for; empty for a worldwide search; null for searches made before this was kept. */
+  region: text('region'),
   /** 1 scheduled, 2 retry, 3 reconcile, 4 backfill, 5 extra. Lower goes first. */
   priority: integer('priority').notNull(),
   /** The IST day the window belongs to, for the coverage matrix. */

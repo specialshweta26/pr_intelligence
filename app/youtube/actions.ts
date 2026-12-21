@@ -4,16 +4,19 @@ import { and, eq, gt, inArray, lt } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { getDb } from '@/lib/db';
 import {
-  youtubeBrandChannels, youtubeBrandSettings, youtubeBrandVideos, youtubeCollectionWindows, youtubeKeywordGroups,
+  youtubeBrandChannels, youtubeBrandSettings, youtubeBrandVideos, youtubeCollectionWindows, youtubeKeywordGroups, youtubeVideos,
 } from '@/lib/db/schema';
 import { hydrateConnectorCredentials } from '@/lib/pipeline';
 import { wakeYoutube } from '@/lib/queue';
 import { adminUser, audit, editorOf } from '@/lib/youtube/access';
 import { YoutubeError } from '@/lib/youtube/api';
 import { readChannel, rejudge, syncMentions, WORK } from '@/lib/youtube/collect';
-import { collectNow, recheckDays, startBackfill, updateWaiting } from '@/lib/youtube/jobs';
+import { collectNow, estimateBackfill, recheckDays, startBackfill, updateWaiting } from '@/lib/youtube/jobs';
+import { ABROAD, classify, correctChannelCountry, correction, correctVideoMarket, geoRules, saveGeoRules } from '@/lib/youtube/enrich';
+import { cleanRules, HOME, nameOf, rulesVersion, words, type CountryRule } from '@/lib/youtube/geography';
 import { QuotaError } from '@/lib/youtube/quota';
 import { CATEGORIES, type Category } from '@/lib/youtube/relevance';
+import { backfillDaysLeft } from '@/lib/youtube/report';
 import { saveYoutubeSettings, youtubeSettings, type WorkKind } from '@/lib/youtube/settings';
 import { addDays, dayStart, istDay } from '@/lib/youtube/windows';
 
@@ -49,7 +52,8 @@ export async function saveBrand(_prev: Result, form: FormData): Promise<Result> 
   const code = (name: string, pattern: RegExp) => pattern.test(text(form, name)) ? text(form, name) : null;
   const row = {
     active: form.get('active') === 'on', priority: Math.min(100, Math.max(0, Math.round(Number(form.get('priority')) || 0))), excludeTerms: list(form, 'excludeTerms'), contextTerms: list(form, 'contextTerms'),
-    regionCode: code('regionCode', /^[A-Z]{2}$/), relevanceLanguage: code('relevanceLanguage', /^[a-z]{2}$/), comments: form.get('comments') === 'on', updatedAt: new Date(),
+    targetCountries: list(form, 'targetCountries', 5).map((c) => c.toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)), worldwide: (['off', 'daily', 'backfill'] as const).find((value) => value === form.get('worldwide')) ?? 'daily',
+    relevanceLanguage: code('relevanceLanguage', /^[a-z]{2}$/), comments: form.get('comments') === 'on', updatedAt: new Date(),
   };
   await (await getDb()).insert(youtubeBrandSettings).values({ projectId: editor.project.id, ...row }).onConflictDoUpdate({ target: youtubeBrandSettings.projectId, set: row });
   const checked = await rejudge(editor.project.id);
@@ -125,6 +129,13 @@ export async function runJob(_prev: Result, form: FormData): Promise<Result> {
     if (!Number.isInteger(days) || days < 1 || days > 365) return { ok: false, msg: 'Choose between 1 and 365 days.' };
     const { windows, alreadyThere } = await startBackfill(id, days);
     msg = windows ? `${windows} searches added${alreadyThere ? `; ${alreadyThere} were already there` : ''}.` : alreadyThere ? 'Every one of those days is already searched or waiting.' : 'This brand has no active keyword group to search.';
+  } else if (intent === 'estimate') {
+    const days = Number(form.get('days'));
+    if (!Number.isInteger(days) || days < 1 || days > 365) return { ok: false, msg: 'Choose between 1 and 365 days.' };
+    const [cost, settings] = await Promise.all([estimateBackfill(id, days), youtubeSettings()]);
+    if (!cost.searches) return { ok: true, msg: 'Nothing left to search for those days.' };
+    const left = backfillDaysLeft(cost.searches, settings, cost.calls / cost.searches);
+    return { ok: true, msg: `About ${cost.calls} search calls for ${cost.searches} searches, and ${cost.units - cost.calls} units to read the videos. ${left === null ? 'The reserve leaves no searches for a backfill.' : `At today’s limits, about ${left} ${left === 1 ? 'day' : 'days'} if no other brand is waiting.`} Nothing was started.` };
   } else if (intent === 'pause' || intent === 'resume') {
     await db.update(youtubeBrandSettings).set({ backfillPaused: intent === 'pause' }).where(eq(youtubeBrandSettings.projectId, id));
     msg = intent === 'pause' ? 'Backfill paused. The scheduled collection goes on.' : 'Backfill resumed where it stopped.';
@@ -149,6 +160,49 @@ export async function runJob(_prev: Result, form: FormData): Promise<Result> {
   await audit(editor.user.id, id, intent, msg);
   await wakeYoutube();
   return done(msg);
+}
+
+/** A person's word on where a channel is or which market a video is for. Kept through every later run, and logged with what it replaced. */
+export async function correctGeography(_prev: Result, form: FormData): Promise<Result> {
+  const editor = await editorOf(projectOf(form));
+  if (!editor) return refused;
+  const video = form.get('kind') === 'video', id = text(form, 'id', 40), given = text(form, 'country', 20).toLowerCase();
+  const db = await getDb();
+  // Only something found for this brand can be corrected from it.
+  const [linked] = await db.select({ id: youtubeBrandVideos.videoId }).from(youtubeBrandVideos).innerJoin(youtubeVideos, eq(youtubeVideos.videoId, youtubeBrandVideos.videoId))
+    .where(and(eq(youtubeBrandVideos.projectId, editor.project.id), video ? eq(youtubeVideos.videoId, id) : eq(youtubeVideos.channelId, id))).limit(1);
+  if (!linked) return { ok: false, msg: 'That is no longer stored for this brand.' };
+  const choice = form.get('intent') === 'clear' ? undefined : given === 'unknown' ? null : given === 'abroad' ? ABROAD : /^[a-z]{2}$/.test(given) && nameOf(given.toUpperCase()) !== given.toUpperCase() ? given.toUpperCase() : false;
+  if (choice === false) return { ok: false, msg: 'Enter a two-letter country code such as IN, or “abroad” or “unknown”.' };
+  const who = editor.user.name || 'a person';
+  const changed = video ? await correctVideoMarket(id, choice, who) : await correctChannelCountry(id, choice, who);
+  if (!changed) return { ok: false, msg: 'That is no longer stored.' };
+  await audit(editor.user.id, editor.project.id, video ? 'Video market corrected' : 'Channel country corrected', correction(id, changed));
+  revalidatePath('/', 'layout');
+  return { ok: true, msg: choice === undefined ? 'Back to the rules.' : 'Saved. Later runs keep it.' };
+}
+
+export async function saveGeography(_prev: Result, form: FormData): Promise<Result> {
+  const user = await adminUser();
+  if (!user) return { ok: false, msg: 'Admins only.' };
+  const before = await geoRules();
+  const home = before.countries.find(({ code }) => code === HOME)!;
+  const many = (name: string) => words(text(form, name, 12_000));
+  const others: CountryRule[] = [];
+  for (const line of text(form, 'others', 20_000).split('\n').map((row) => row.trim()).filter(Boolean)) {
+    const [code, places = '', currency = '', retail = '', languages = ''] = line.split('|').map((part) => part.trim());
+    if (!/^[A-Z]{2}$/.test(code) || code === HOME || !places) return { ok: false, msg: `This line needs a two-letter country and its places: ${line.slice(0, 60)}` };
+    others.push({ code, places: words(places), currency: words(currency), retail: words(retail), languages: words(languages), launch: [], audience: [], contact: [] });
+  }
+  const next = cleanRules({ countries: [{ ...home, places: many('places'), currency: many('currency'), retail: many('retail'), launch: many('launch'), audience: many('audience'), contact: many('contact'), languages: many('languages') }, ...others],
+    weights: Object.fromEntries(Object.keys(before.weights).map((key) => [key, Number(form.get(`w:${key}`))])), likely: Number(form.get('likely')), margin: Number(form.get('margin')), notPlaces: many('notPlaces'), ignoredTopics: many('ignoredTopics'), ai: form.get('ai') === 'on' });
+  if (!next.countries[0].places.length) return { ok: false, msg: 'India needs at least one place name.' };
+  await saveGeoRules(next);
+  const changed = JSON.stringify(next) !== JSON.stringify(before);
+  const redone = rulesVersion(next) !== rulesVersion(before) ? await classify(100_000) : null;
+  await audit(user.id, null, 'Geography rules', changed ? `now ${rulesVersion(next)}` : 'nothing changed');
+  revalidatePath('/', 'layout');
+  return { ok: true, msg: redone ? `Saved. ${redone.videos} videos and ${redone.channels} channels were classified again; corrections by hand were kept.` : changed ? 'Saved.' : 'Nothing changed.' };
 }
 
 /** A person's word on a video. It is kept: later collections never change it. */

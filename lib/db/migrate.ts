@@ -220,6 +220,35 @@ export const MIGRATIONS: Migration[] = [
     `CREATE INDEX IF NOT EXISTS "youtube_videos_channel" ON "youtube_videos" USING btree ("channel_id")`,
     `CREATE INDEX IF NOT EXISTS "youtube_videos_refreshed" ON "youtube_videos" USING btree ("refreshed_at")`,
   ] },
+  { version: 4, name: 'YouTube geography', statements: [
+  `ALTER TABLE youtube_brand_settings ADD COLUMN IF NOT EXISTS target_countries JSONB NOT NULL DEFAULT '["IN"]'::jsonb`,
+  `ALTER TABLE youtube_brand_settings ADD COLUMN IF NOT EXISTS worldwide TEXT NOT NULL DEFAULT 'daily'`,
+  `UPDATE youtube_brand_settings SET target_countries = CASE WHEN region_code IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(region_code) END`,
+  `ALTER TABLE youtube_collection_windows ADD COLUMN IF NOT EXISTS region TEXT`,
+  `UPDATE youtube_collection_windows w SET region = coalesce(b.region_code, '') FROM youtube_brand_settings b WHERE b.project_id = w.project_id AND w.channel_id IS NULL AND w.region IS NULL`,
+  `ALTER TABLE youtube_channels ADD COLUMN IF NOT EXISTS country TEXT, ADD COLUMN IF NOT EXISTS description TEXT, ADD COLUMN IF NOT EXISTS keywords TEXT,
+    ADD COLUMN IF NOT EXISTS default_language TEXT, ADD COLUMN IF NOT EXISTS details_read_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS missing BOOLEAN NOT NULL DEFAULT false`,
+  `CREATE INDEX IF NOT EXISTS youtube_channels_details ON youtube_channels (details_read_at)`,
+  `ALTER TABLE youtube_videos ADD COLUMN IF NOT EXISTS default_language TEXT, ADD COLUMN IF NOT EXISTS audio_language TEXT, ADD COLUMN IF NOT EXISTS region_allowed JSONB,
+    ADD COLUMN IF NOT EXISTS region_blocked JSONB, ADD COLUMN IF NOT EXISTS privacy TEXT, ADD COLUMN IF NOT EXISTS recording_place TEXT, ADD COLUMN IF NOT EXISTS recording_latitude DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS recording_longitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS status_read_at TIMESTAMPTZ`,
+  `CREATE TABLE IF NOT EXISTS youtube_channel_geography (
+    channel_id TEXT PRIMARY KEY, country TEXT, status TEXT NOT NULL DEFAULT 'UNKNOWN', score DOUBLE PRECISION, level TEXT NOT NULL DEFAULT 'none',
+    evidence JSONB NOT NULL DEFAULT '[]'::jsonb, explanation TEXT NOT NULL DEFAULT '', method TEXT NOT NULL DEFAULT 'none', version TEXT NOT NULL,
+    manual BOOLEAN NOT NULL DEFAULT false, classified_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS youtube_video_geography (
+    video_id TEXT PRIMARY KEY REFERENCES youtube_videos(video_id) ON DELETE CASCADE, country TEXT, status TEXT NOT NULL DEFAULT 'UNKNOWN', score DOUBLE PRECISION, level TEXT NOT NULL DEFAULT 'none',
+    evidence JSONB NOT NULL DEFAULT '[]'::jsonb, explanation TEXT NOT NULL DEFAULT '', method TEXT NOT NULL DEFAULT 'none', version TEXT NOT NULL,
+    manual BOOLEAN NOT NULL DEFAULT false, classified_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    segment TEXT NOT NULL DEFAULT 'unknown', placed TEXT NOT NULL DEFAULT 'unknown:checked', recording_country TEXT, ai JSONB
+  )`,
+  `CREATE INDEX IF NOT EXISTS youtube_video_geography_segment ON youtube_video_geography (segment)`,
+  `CREATE TABLE IF NOT EXISTS youtube_quota_ledger (
+    day DATE NOT NULL, endpoint TEXT NOT NULL, project_id INTEGER NOT NULL DEFAULT 0, window_id INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, endpoint, project_id, window_id)
+  )`,
+  ] },
 ];
 
 const checksum = (statements: string[]) => createHash('sha256').update(statements.join('\n;\n')).digest('hex').slice(0, 16);

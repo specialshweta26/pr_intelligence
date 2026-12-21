@@ -22,7 +22,7 @@ export function proxy(req: NextRequest) {
   if (verifySession(req.cookies.get(SESSION_COOKIE)?.value) !== null) {
     const scopedGraph = pathname === '/api/studio' && req.nextUrl.searchParams.has('rs')
       && (req.method === 'GET' || req.method === 'POST');
-    const scopedReport = ['/api/report/periodic', '/api/export/periodic', '/api/export/report', '/api/report/comment', '/api/report/custom'].includes(pathname)
+    const scopedReport = ['/api/report/periodic', '/api/export/periodic', '/api/export/report', '/api/report/comment', '/api/report/custom', '/api/ask'].includes(pathname)
       && req.nextUrl.searchParams.has('rs');
     const scopedInstagram = ['/api/insights/instagram', '/api/insights/instagram/audience', '/insights/instagram'].includes(pathname)
       && req.method === 'POST' && req.nextUrl.searchParams.has('rs');

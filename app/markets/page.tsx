@@ -17,8 +17,8 @@ import { themes } from '@/lib/themes';
 import { trendPoints } from '@/lib/trend';
 
 export const metadata = { title: 'Country & language' };
-const regions = [homeMarket, 'other', 'unknown'] as const;
-const regionColors = { in: '#d95926', other: '#3987e5', unknown: '#94a3b8' } as const;
+const allRegions = [homeMarket, 'other', 'unknown', 'conflict'] as const;
+const regionColors = { in: '#d95926', other: '#3987e5', unknown: '#94a3b8', conflict: '#c98500' } as const;
 const languageColors = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181'];
 
 /** Group split rows by market region or language, then read one section of them. */
@@ -46,10 +46,12 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
     <PageHeader title="Country & language" subtitle={`${name} · ${scope.start} to ${scope.end} IST`} />
     <EmptyState message={`${name} has no items in this period. Choose a longer period, or refresh the brand from the Projects page.`} /></>;
 
-  const region = (id: typeof regions[number]) => (market: string) => marketRegion(market) === id;
+  const region = (id: typeof allRegions[number]) => (market: string) => marketRegion(market) === id;
   const home = tally(of(marketRows, 'side', region(homeMarket)));
   const abroad = tally(of(marketRows, 'side', region('other')));
   const unknown = tally(of(marketRows, 'side', region('unknown')));
+  const conflict = tally(of(marketRows, 'side', region('conflict')));
+  const regions = allRegions.filter((id) => id !== 'conflict' || conflict.items);
   const events = await chartEvents(project.id, scope, evidence);
   const markets = byDetail(of(marketRows, 'side')).sort((a, b) => Number(a.label === 'unknown') - Number(b.label === 'unknown') || b.items - a.items);
   const languages = byDetail(of(languageRows, 'side')).sort((a, b) => Number(a.label === 'unknown') - Number(b.label === 'unknown') || b.items - a.items);
@@ -83,6 +85,8 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
         note={<>{Math.round(100 * abroad.items / all.items)}% of items · net {signed(netSentiment(abroad))} · <Delta current={abroad.items} previous={abroad.previous} baseline={baseline} /></>} />
       <StatLink label="Unconfirmed" color={regionColors.unknown} value={fmt(unknown.items)} href={evidence({ market: 'unknown' })}
         note={`${Math.round(100 * unknown.items / all.items)}% of items give no sign of a country, so Agilitas Brand Intelligence does not guess one`} />
+      {conflict.items > 0 && <StatLink label="Conflicting evidence" color={regionColors.conflict} value={fmt(conflict.items)} href={evidence({ market: 'conflict' })}
+        note="YouTube videos with signs of more than one country, too close to choose" />}
     </div>
     <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-400">
       <span>India only:</span>
@@ -155,7 +159,7 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
         <li>The publisher or author, such as The Economic Times, or a country the source states.</li>
         <li>An Indian language, such as Hindi or Kannada.</li>
       </ol>
-      <p className="mt-2 text-slate-400">Instagram, YouTube and Bluesky do not share an author’s country, so many posts stay “Unconfirmed”. {marketMode(project.marketMode) === 'home' && <>{name} is set as an Indian brand, so its items without a sign of another country count as India. </>}You can correct any item in its evidence list. Comments count as India only on a handle named for India, such as @hoka_ind.
+      <p className="mt-2 text-slate-400">YouTube videos are judged on their own, by what the channel states and what the video says: <Link href="/youtube/geography" className={link}>YouTube geography</Link>. Instagram and Bluesky do not share an author’s country, so many posts stay “Unconfirmed”. {marketMode(project.marketMode) === 'home' && <>{name} is set as an Indian brand, so its items without a sign of another country count as India. </>}You can correct any item in its evidence list. Comments count as India only on a handle named for India, such as @hoka_ind.
         {!project.countries.length && project.mode !== 'upload' && <> {name} has no country set, so Google News is read from its US edition. <Link href={`/settings?p=${project.id}`} className={link}>Add India to {name}’s countries</Link> to collect more Indian coverage.</>}</p>
     </section>
   </>;

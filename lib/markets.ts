@@ -1,12 +1,16 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { countryName } from '@/lib/country-codes';
 import { mentions } from '@/lib/db/schema';
+import { geographyChoices } from '@/lib/geography-choices';
 
 /** The market the company compares against the rest of the world. */
 export const homeMarket = 'in';
 
 export const marketBases = { text: 'Named in the text', publisher: 'From the publisher or author', language: 'From an Indian language',
-  assumed: 'Indian brand, no sign of another country', manual: 'Corrected by hand' } as const;
+  assumed: 'Indian brand, no sign of another country', manual: 'Corrected by hand',
+  // YouTube, where the channel and the content are judged apart (lib/youtube/geography).
+  channel: 'Stated by the YouTube channel', inferred: 'Worked out from the YouTube channel or video', targeting: 'International YouTube channel, content for India',
+  aimed: 'YouTube video for India, channel country unknown', checked: 'Checked, too little evidence' } as const;
 export type MarketBasis = keyof typeof marketBases;
 
 /** How a brand treats markets: no default, only items with a sign of India, or an Indian brand whose unplaced items count as India. */
@@ -84,9 +88,13 @@ export const placedExpression = (() => {
     else 'unknown:' end`;
 })();
 
-/** The market of a mention for one brand: a correction by hand, then the rules, then the brand's own default. */
+/**
+ * The market of a mention for one brand: a correction by hand, then a YouTube video's own geography, then the rules,
+ * then the brand's default. A YouTube video that was checked and stays unknown is not assumed to be Indian.
+ */
 export function placedSql(mode: unknown): SQL {
-  const placed = sql`case when ${mentions.marketOverride} is not null then ${mentions.marketOverride} || ':manual' else ${mentions.placed} end`;
+  const placed = sql`case when ${mentions.marketOverride} is not null then ${mentions.marketOverride} || ':manual' when ${mentions.source} = 'youtube'
+    then coalesce((select geo.placed from youtube_video_geography geo where geo.video_id = ${mentions.externalId}), ${mentions.placed}) else ${mentions.placed} end`;
   return marketMode(mode) === 'home' ? sql`coalesce(nullif(${placed}, 'unknown:'), ${sql.raw(`'${homeMarket}:assumed'`)})` : placed;
 }
 
@@ -97,11 +105,16 @@ export function placedAudienceSql(account: SQL, homeAccounts: string[], mode: un
     then ${sql.raw(`'${homeMarket}:publisher'`)} else 'unknown:' end` : sql.raw(`'unknown:'`);
 }
 
-/** Limits an expression that holds a market code. `all` and an empty choice keep everything. */
-export function marketWhere(market: SQL, choice: string | undefined): SQL | undefined {
+/** Parts of India, by who published. Other sources than YouTube belong to one when their publisher or language placed them. */
+const homeParts: Record<string, string[]> = { declared: ['channel', 'publisher'], inferred: ['inferred', 'language'], targeting: ['targeting'], aimed: ['aimed', 'text', 'assumed', 'manual'] };
+/** Limits expressions that hold a market code and how it was found. `all` and an empty choice keep everything. */
+export function marketWhere(market: SQL, basis: SQL, choice: string | undefined): SQL | undefined {
   if (!choice || choice === 'all') return undefined;
-  return choice === 'other' ? sql`${market} not in (${homeMarket}, 'unknown')` : sql`${market} = ${choice}`;
+  if (Object.hasOwn(homeParts, choice)) return sql`(${market} = ${homeMarket} and ${basis} in (${sql.join(homeParts[choice].map((part) => sql`${part}`), sql`, `)}))`;
+  return choice === 'other' ? sql`${market} not in (${homeMarket}, 'unknown', 'conflict')` : sql`${market} = ${choice}`;
 }
+/** The same limit on `mentions`, for a brand whose mode is known. */
+export const placedWhere = (mode: unknown, choice: string | undefined) => marketWhere(sql`split_part(${placedSql(mode)}, ':', 1)`, sql`split_part(${placedSql(mode)}, ':', 2)`, choice);
 
 const js = (entries: [string, string][]) => entries.map(([code, pattern]) => [code, new RegExp(pattern, 'i')] as const);
 const placePatterns = js(places);
@@ -123,9 +136,10 @@ export function marketOf(item: { platform: string; title?: string | null; body?:
 /** A handle such as @hoka_ind or @brand.india speaks for the home market. */
 export const isHomeHandle = (username: string | null | undefined) => /(?:[._](?:ind|in)|india)$/i.test(username ?? '');
 
-export type MarketRegion = typeof homeMarket | 'other' | 'unknown';
-export const marketRegion = (market: string | null): MarketRegion => market === homeMarket ? homeMarket : !market || market === 'unknown' ? 'unknown' : 'other';
-export const marketLabel = (market: string) => market === 'all' ? 'All markets' : market === 'unknown' ? 'Unconfirmed' : market === 'other' ? 'Other countries' : countryName(market);
+export type MarketRegion = typeof homeMarket | 'other' | 'unknown' | 'conflict';
+export const marketRegion = (market: string | null): MarketRegion => market === homeMarket || market === 'conflict' ? market : !market || market === 'unknown' ? 'unknown' : 'other';
+export const marketLabel = (market: string) => market === 'all' ? 'All markets' : market === 'unknown' ? 'Unconfirmed' : market === 'other' ? 'Other countries' : market === 'conflict' ? 'Conflicting evidence'
+  : Object.hasOwn(homeParts, market) ? geographyChoices[market as keyof typeof geographyChoices] : countryName(market);
 
 const languages = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
 export function languageLabel(code: string) {
