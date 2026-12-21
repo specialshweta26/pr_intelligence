@@ -15,6 +15,7 @@ import {
   type InstagramHashtagResult, type InstagramWatchlistReport,
 } from '@/lib/instagram-watchlist';
 import { setTelegramChannels } from '@/lib/connectors/telegram';
+import { engineCovers } from '@/lib/youtube/jobs';
 import { readCursors, saveCursors, sinceFor, sourcePauses, updatePauses } from '@/lib/source-cursors';
 import { truncate } from '@/lib/connectors/util';
 import { hydrateConnectorCredentials } from '@/lib/connector-credentials';
@@ -289,6 +290,8 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
   const paused = await sourcePauses();
   if (Object.keys(paused).length) console.log(`[ingest] paused: ${Object.keys(paused).join(', ')}`);
   enabled = enabled.filter((c) => !paused[c.id]);
+  // The YouTube engine collects this brand's videos on its own schedule (lib/youtube).
+  if (await engineCovers(project.id)) enabled = enabled.filter((c) => c.id !== 'youtube');
 
   if (project.mode === 'talkwalker' && !hashtagsOnly) {
     const budget = talkwalkerDailyBudget();

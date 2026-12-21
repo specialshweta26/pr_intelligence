@@ -11,6 +11,7 @@ export const QUEUES = {
   collect: 'brand-collect',
   analyse: 'brand-analyse',
   check: 'scheduled-check',
+  youtube: 'youtube-collect',
 } as const;
 
 export type Trigger = 'manual' | 'daily' | 'hashtags';
@@ -35,6 +36,8 @@ export function getBoss() {
     await ensureQueue(boss, QUEUES.collect, { policy: 'stately', expireInSeconds: 45 * 60, retryLimit: 1, retryDelay: 15 * 60 });
     await ensureQueue(boss, QUEUES.analyse, { policy: 'stately', expireInSeconds: 45 * 60, retryLimit: 2, retryDelay: 30 * 60, retryBackoff: true });
     await ensureQueue(boss, QUEUES.check, { policy: 'stately', expireInSeconds: 50 * 60, retryLimit: 0 });
+    // Its own queue: a long YouTube backfill never delays the brands' other sources.
+    await ensureQueue(boss, QUEUES.youtube, { policy: 'stately', expireInSeconds: 20 * 60, retryLimit: 0 });
     return boss;
   })().catch((error) => { holder.agilitasBoss = undefined; throw error; });
   return holder.agilitasBoss;
@@ -74,6 +77,11 @@ export async function queueHashtags(projectId: number) {
   const job = await (await getBoss()).send(QUEUES.collect, { projectId, runId: run.id, kind: 'hashtags' } satisfies BrandJob, { singletonKey: `h${projectId}` });
   if (!job) await db.delete(refreshRuns).where(eq(refreshRuns.id, run.id));
   return Boolean(job);
+}
+
+/** Have the YouTube engine look for work now instead of at its next turn. */
+export async function wakeYoutube() {
+  if (queueEnabled()) await (await getBoss()).send(QUEUES.youtube, null);
 }
 
 export async function markRun(runId: number, change: Partial<typeof refreshRuns.$inferInsert>) {

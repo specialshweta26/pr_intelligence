@@ -87,6 +87,8 @@ const IT: Record<string, string> = {
   'nav.tv': 'War Room',
   'nav.settings': 'Progetti',
   'nav.dataHealth': 'Salute dei dati',
+  'nav.youtube': 'YouTube',
+  'nav.youtubeHealth': 'Raccolta YouTube',
   'nav.beyondSection': 'Oltre le menzioni',
   'nav.reviews': 'Recensioni',
   'nav.sport': 'Sport',

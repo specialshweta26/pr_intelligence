@@ -1,4 +1,5 @@
-import { and, eq, gte, isNull, sql } from 'drizzle-orm';
+import { youtubeAnalysisOff } from '@/lib/youtube/jobs';
+import { and, eq, gte, isNull, sql, ne } from 'drizzle-orm';
 import { EmptyState, PageHeader } from '@/components/ui';
 import { getCurrentProject } from '@/lib/data';
 import { getDb, getMeta } from '@/lib/db';
@@ -60,7 +61,7 @@ export default async function DataHealthPage() {
     queued ? openRuns() : Promise.resolve([]),
     getMeta<string>(workerHeartbeatKey),
     getMeta<{ ok: boolean; at: string; error?: string }>(analysisStatusKey(project.id)),
-    db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(mentions).where(and(eq(mentions.projectId, project.id), isNull(mentions.analyzedAt))),
+    db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(mentions).where(and(eq(mentions.projectId, project.id), isNull(mentions.analyzedAt), await youtubeAnalysisOff(project.id) ? ne(mentions.source, 'youtube') : undefined)),
     db.select({ day: sql<string>`to_char(${mentions.publishedAt} AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD')`, n: sql<number>`count(*)`.mapWith(Number) })
       .from(mentions).where(and(eq(mentions.projectId, project.id), gte(mentions.publishedAt, since30))).groupBy(sql`1`),
     db.select({ source: mentions.source, n: sql<number>`count(*)`.mapWith(Number), latest: sql<Date | null>`max(${mentions.publishedAt})` })

@@ -8,6 +8,7 @@ import { coverageDuplicates, isNewsWrapper } from '@/lib/brand-events';
 import { FLAT_NEWS_VIEWS, newsReachTable, outletKey, VISITS_PER_VISITOR, type NewsBasis } from '@/lib/news-views';
 import { outletMatcher } from '@/lib/outlet-match';
 import { outletList } from '@/lib/outlets';
+import { youtubeAnalysisOff } from '@/lib/youtube/jobs';
 import { publicationName } from '@/lib/pr-intelligence';
 
 // ---------------------------------------------------------------------------
@@ -164,7 +165,9 @@ function emvExpr(socialRate: number, instagramRate: number, newsViews: Record<nu
 
 export async function emvReport(projectId: number, days = 30): Promise<EmvReport> {
   const db = await getDb();
-  const [{ where: scope, filters }, social, instagram] = await Promise.all([loadProjectCoverage(projectId), socialCpm(), ownInstagram(projectId)]);
+  const [{ where: covered, filters }, social, instagram, noYoutube] = await Promise.all([loadProjectCoverage(projectId), socialCpm(), ownInstagram(projectId), youtubeAnalysisOff(projectId)]);
+  // A rupee value made from YouTube figures needs YouTube's approval first.
+  const scope = noYoutube ? sql`${covered} AND source <> 'youtube'` : covered;
   const since = filters?.from ?? new Date(Date.now() - days * 86400_000).toISOString();
   const newsList = sql.join(NEWS_SOURCES.map((s) => sql`${s}`), sql`, `);
   const [newsRows, outlets] = await Promise.all([db.execute(sql`

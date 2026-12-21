@@ -1,9 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { sql, and, isNull, eq, desc, gte, inArray } from 'drizzle-orm';
+import { sql, and, isNull, eq, desc, gte, inArray, ne } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { apiUsage, mentions, stories, briefs, type Quality } from '@/lib/db/schema';
 import { NEWS_SOURCES } from '@/lib/connectors';
 import { formatBriefEvents, type BriefEvents } from '@/lib/event-brief';
+import { youtubeAnalysisOff } from '@/lib/youtube/jobs';
 import { loadProjectCoverage } from '@/lib/one8-coverage';
 
 import { aiProvider, aiModels, providerKey, priceFor, callOpenAICompat } from '@/lib/ai-provider';
@@ -291,7 +292,7 @@ export async function analyzePendingMentions(projectId: number, theme: string, l
     id: mentions.id, title: mentions.title, content: mentions.content, source: mentions.source,
     articleText: mentions.articleText,
   }).from(mentions)
-    .where(and(eq(mentions.projectId, projectId), pendingCond))
+    .where(and(eq(mentions.projectId, projectId), pendingCond, await youtubeAnalysisOff(projectId) ? ne(mentions.source, 'youtube') : undefined))
     .orderBy(desc(mentions.publishedAt))
     .limit(limit);
 

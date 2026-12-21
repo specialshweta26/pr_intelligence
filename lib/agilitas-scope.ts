@@ -39,7 +39,7 @@ export function agilitasPage(path: string) {
 }
 
 // Pages that store AI output per date range, or read data with dates of its own.
-const keepsOwnDates = /^\/(?:brief|settings|impostazioni|query|import|mcp|sport|evidenze|verifiche|riscontri|people|measures|tv|pov|story|narratives|timeline|stakeholders|messages|podcast|studio|graph|ask|report|insights\/(?:causal|clusters))(?:\/|$)/;
+const keepsOwnDates = /^\/(?:brief|settings|impostazioni|query|import|mcp|sport|evidenze|verifiche|riscontri|people|measures|tv|pov|story|narratives|timeline|stakeholders|messages|podcast|studio|graph|ask|report|youtube\/(?:health|setup)|insights\/(?:causal|clusters))(?:\/|$)/;
 const ownDateKeys = ['giorni', 'days', 'coverageDays', 'ids', 'event'];
 
 /** Until someone picks dates, every data page reads the 30 days its filter bar shows. */

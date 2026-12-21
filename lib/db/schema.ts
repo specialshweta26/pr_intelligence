@@ -875,3 +875,229 @@ export const clinicalTrials = pgTable('clinical_trials', {
   news: jsonb('news').$type<TrialNews>(),
   fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ---------------------------------------------------------------------------
+// YouTube collection engine (lib/youtube). Videos are stored once, by YouTube video id, and linked to brands.
+// Stored YouTube data is refreshed or deleted within 30 days (YouTube API Developer Policies III.E.4).
+
+/** A brand's YouTube setup. The brand is a project. */
+export const youtubeBrandSettings = pgTable('youtube_brand_settings', {
+  projectId: integer('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+  active: boolean('active').notNull().default(false),
+  /** Higher goes first when searches are short. */
+  priority: integer('priority').notNull().default(50),
+  /** Terms that make a video not about the brand, for example lottery for Lotto. */
+  excludeTerms: jsonb('exclude_terms').$type<string[]>().notNull().default([]),
+  /** A plain brand name must appear with one of these, when set (Lotto with shoes, football, sportswear...). */
+  contextTerms: jsonb('context_terms').$type<string[]>().notNull().default([]),
+  regionCode: text('region_code'),
+  relevanceLanguage: text('relevance_language'),
+  backfillDays: integer('backfill_days').notNull().default(90),
+  backfillPaused: boolean('backfill_paused').notNull().default(false),
+  backfillStartedAt: timestamp('backfill_started_at', { withTimezone: true }),
+  comments: boolean('comments').notNull().default(true),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Terms searched together with YouTube's OR operator. */
+export const youtubeKeywordGroups = pgTable('youtube_keyword_groups', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  /** brand, product, category, campaign, ambassador, hashtag, regional, competitor, recognise (not searched) or custom. */
+  kind: text('kind').notNull().default('brand'),
+  terms: jsonb('terms').$type<string[]>().notNull().default([]),
+  excludeTerms: jsonb('exclude_terms').$type<string[]>().notNull().default([]),
+  priority: integer('priority').notNull().default(50),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('youtube_keyword_groups_project').on(table.projectId)]);
+
+export const youtubeChannels = pgTable('youtube_channels', {
+  channelId: text('channel_id').primaryKey(),
+  title: text('title'),
+  handle: text('handle'),
+  uploadsPlaylist: text('uploads_playlist'),
+  thumbnail: text('thumbnail'),
+  refreshedAt: timestamp('refreshed_at', { withTimezone: true }),
+});
+
+/** Channels watched for a brand, and channels suggested because they published relevant videos. */
+export const youtubeBrandChannels = pgTable('youtube_brand_channels', {
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  channelId: text('channel_id').notNull(),
+  /** official, influencer, reviewer, creator, media, retailer, ambassador or competitor. */
+  role: text('role').notNull().default('creator'),
+  /** active, suggested, rejected or inactive. */
+  status: text('status').notNull().default('suggested'),
+  priority: integer('priority').notNull().default(50),
+  relevantVideos: integer('relevant_videos').notNull().default(0),
+  lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+  /** The newest upload already read, so a check stops there. */
+  lastVideoAt: timestamp('last_video_at', { withTimezone: true }),
+  addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [primaryKey({ columns: [table.projectId, table.channelId] })]);
+
+export const youtubeVideos = pgTable('youtube_videos', {
+  videoId: text('video_id').primaryKey(),
+  channelId: text('channel_id'),
+  channelTitle: text('channel_title'),
+  title: text('title').notNull(),
+  description: text('description'),
+  tags: jsonb('tags').$type<string[]>(),
+  thumbnail: text('thumbnail'),
+  publishedAt: timestamp('published_at', { withTimezone: true }).notNull(),
+  durationSeconds: integer('duration_seconds'),
+  /** none, live or upcoming, as YouTube reports it. */
+  liveStatus: text('live_status'),
+  language: text('language'),
+  views: doublePrecision('views'),
+  likes: doublePrecision('likes'),
+  comments: doublePrecision('comments'),
+  firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  /** The uploader turned comments off, so they are not asked for again. */
+  commentsOff: boolean('comments_off').notNull().default(false),
+  commentsReadAt: timestamp('comments_read_at', { withTimezone: true }),
+  /** Details and figures last read from YouTube. Older than 30 days: refreshed or deleted. */
+  refreshedAt: timestamp('refreshed_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('youtube_videos_published').on(table.publishedAt),
+  index('youtube_videos_channel').on(table.channelId),
+  index('youtube_videos_refreshed').on(table.refreshedAt),
+]);
+
+/** A video's place in a brand: why it matched, how it was found and whether it is about the brand. */
+export const youtubeBrandVideos = pgTable('youtube_brand_videos', {
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  videoId: text('video_id').notNull().references(() => youtubeVideos.videoId, { onDelete: 'cascade' }),
+  category: text('category').notNull(),
+  relevant: boolean('relevant').notNull(),
+  reason: text('reason').notNull(),
+  matchedGroups: jsonb('matched_groups').$type<number[]>().notNull().default([]),
+  matchedTerms: jsonb('matched_terms').$type<string[]>().notNull().default([]),
+  /** search, channel or reconcile. */
+  sources: jsonb('sources').$type<string[]>().notNull().default([]),
+  /** auto, pending (needs a person), approved or rejected (set by a person, never changed by collection). */
+  review: text('review').notNull().default('auto'),
+  firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  timesSeen: integer('times_seen').notNull().default(1),
+  firstWindowId: integer('first_window_id'),
+}, (table) => [
+  primaryKey({ columns: [table.projectId, table.videoId] }),
+  index('youtube_brand_videos_seen').on(table.projectId, table.firstSeenAt),
+]);
+
+/** Daily figures, for trends. Kept 30 days, the longest YouTube allows statistics to be stored. */
+export const youtubeVideoStatistics = pgTable('youtube_video_statistics', {
+  videoId: text('video_id').notNull().references(() => youtubeVideos.videoId, { onDelete: 'cascade' }),
+  day: date('day').notNull(),
+  views: doublePrecision('views'),
+  likes: doublePrecision('likes'),
+  comments: doublePrecision('comments'),
+}, (table) => [primaryKey({ columns: [table.videoId, table.day] })]);
+
+export const youtubeComments = pgTable('youtube_comments', {
+  commentId: text('comment_id').primaryKey(),
+  videoId: text('video_id').notNull().references(() => youtubeVideos.videoId, { onDelete: 'cascade' }),
+  parentId: text('parent_id'),
+  author: text('author'),
+  authorChannelId: text('author_channel_id'),
+  text: text('text').notNull(),
+  likes: integer('likes'),
+  replies: integer('replies'),
+  publishedAt: timestamp('published_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }),
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('youtube_comments_video').on(table.videoId, table.publishedAt)]);
+
+/** One kind of run: a backfill, a scheduled collection, a reconciliation or a manual request. */
+export const youtubeCollectionJobs = pgTable('youtube_collection_jobs', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  /** daily, backfill, reconcile, channels, manual. */
+  kind: text('kind').notNull(),
+  label: text('label'),
+  status: text('status').notNull().default('open'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+});
+
+/**
+ * One search of one time window, or one read of a channel's uploads. Its page token is the checkpoint: after every
+ * page the token and counts are saved, so a stopped worker continues from the next page.
+ */
+export const youtubeCollectionWindows = pgTable('youtube_collection_windows', {
+  id: serial('id').primaryKey(),
+  jobId: integer('job_id').notNull().references(() => youtubeCollectionJobs.id, { onDelete: 'cascade' }),
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** The keyword groups searched together. Empty for a channel read. */
+  groupIds: jsonb('group_ids').$type<number[]>().notNull().default([]),
+  channelId: text('channel_id'),
+  query: text('query'),
+  /** 1 scheduled, 2 retry, 3 reconcile, 4 backfill, 5 extra. Lower goes first. */
+  priority: integer('priority').notNull(),
+  /** The IST day the window belongs to, for the coverage matrix. */
+  day: date('day').notNull(),
+  startAt: timestamp('start_at', { withTimezone: true }).notNull(),
+  endAt: timestamp('end_at', { withTimezone: true }).notNull(),
+  orderBy: text('order_by').notNull().default('relevance'),
+  /** pending, running, done, partial, split, failed, quota or skipped (covered by a later collection). */
+  status: text('status').notNull().default('pending'),
+  pageToken: text('page_token'),
+  pages: integer('pages').notNull().default(0),
+  results: integer('results').notNull().default(0),
+  newVideos: integer('new_videos').notNull().default(0),
+  newToBrand: integer('new_to_brand').notNull().default(0),
+  attempts: integer('attempts').notNull().default(0),
+  error: text('error'),
+  parentId: integer('parent_id'),
+  nextTryAt: timestamp('next_try_at', { withTimezone: true }),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('youtube_windows_queue').on(table.status, table.priority, table.startAt),
+  index('youtube_windows_day').on(table.projectId, table.day),
+  index('youtube_windows_job').on(table.jobId),
+]);
+
+/** Each video found by each window: how and when, and whether it was new. */
+export const youtubeDiscoveryLogs = pgTable('youtube_discovery_logs', {
+  id: serial('id').primaryKey(),
+  windowId: integer('window_id').notNull(),
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  videoId: text('video_id').notNull(),
+  source: text('source').notNull(),
+  newVideo: boolean('new_video').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('youtube_discovery_video').on(table.videoId), index('youtube_discovery_window').on(table.windowId)]);
+
+/** Quota used per YouTube quota day (midnight to midnight Pacific time). */
+export const youtubeQuotaUsage = pgTable('youtube_quota_usage', {
+  day: date('day').notNull(),
+  /** search (counted in calls) or general (counted in units). */
+  category: text('category').notNull(),
+  used: integer('used').notNull().default(0),
+}, (table) => [primaryKey({ columns: [table.day, table.category] })]);
+
+export const youtubeErrorLogs = pgTable('youtube_error_logs', {
+  id: serial('id').primaryKey(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  windowId: integer('window_id'),
+  endpoint: text('endpoint').notNull(),
+  status: integer('status'),
+  reason: text('reason'),
+  message: text('message').notNull(),
+}, (table) => [index('youtube_errors_at').on(table.at)]);
+
+/** Who changed the YouTube setup or corrected a video, and what. */
+export const youtubeAuditLogs = pgTable('youtube_audit_logs', {
+  id: serial('id').primaryKey(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  userId: integer('user_id'),
+  projectId: integer('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  action: text('action').notNull(),
+  detail: text('detail'),
+}, (table) => [index('youtube_audit_at').on(table.at)]);

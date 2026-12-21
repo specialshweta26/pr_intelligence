@@ -63,6 +63,7 @@ export const NAV: NavItem[] = [
 
   { section: 'Social', key: 'nav.socialSection' },
   { href: '/channels', label: 'Social channels', key: 'nav.channels', icon: Share2, primary: true, also: ['ugc', 'platforms', 'instagram', 'youtube', 'sentiment trend', 'hashtags'] },
+  { href: '/youtube', label: 'YouTube', key: 'nav.youtube', icon: MonitorPlay, also: ['videos', 'creators', 'reviews', 'channels'] },
   { href: '/social-accounts', label: 'Handles & accounts', key: 'nav.handles', icon: Users, also: ['owned accounts', 'handles', 'Instagram', 'Facebook', 'LinkedIn', 'X'] },
   { href: '/listening', label: 'Listening', key: 'nav.listening', icon: Ear, also: ['mentions', 'post', 'stream'] },
   { href: '/insights/instagram/overview', label: 'Instagram overview', key: 'nav.instagramOverview', icon: LayoutDashboard, also: ['owned', 'earned', 'stakeholders', 'hashtags', 'tagged'] },
@@ -95,6 +96,7 @@ export const NAV: NavItem[] = [
   { section: 'Setup', key: 'nav.setup', collapsed: true },
   { href: '/settings', label: 'Projects', key: 'nav.settings', icon: Settings, also: ['sources', 'keys', 'budget', 'delete'] },
   { href: '/data-health', label: 'Data health', key: 'nav.dataHealth', icon: Activity, also: ['refresh history', 'queue', 'worker', 'sources failing', 'gaps', 'catch-up'] },
+  { href: '/youtube/health', label: 'YouTube collection', key: 'nav.youtubeHealth', icon: Activity, also: ['backfill', 'quota', 'coverage', 'youtube setup', 'keywords'] },
   { href: '/query', label: 'Queries', key: 'nav.query', icon: Blocks, also: ['query', 'keywords', 'parole chiave', 'booleana', 'boolean', 'competitor', 'mattoncini', 'ricerca'] },
   { href: '/import', label: 'Import a file', key: 'nav.import', icon: UploadCloud, also: ['excel', 'csv', 'upload', 'sheet'] },
   { href: '/mcp', label: 'MCP', key: 'nav.mcp', icon: PlugZap, also: ['claude', 'copilot', 'model context protocol', 'token', 'prompt', 'libreria', 'agent'] },

@@ -1,4 +1,5 @@
 import { refreshYoutubeFigures } from '@/lib/youtube-figures';
+import { engineCovers } from '@/lib/youtube/jobs';
 import { and, desc, eq, gte, sql, type SQL } from 'drizzle-orm';
 import { getDb, getMeta, setMeta } from '@/lib/db';
 import { mentions, projects } from '@/lib/db/schema';
@@ -145,7 +146,7 @@ export async function collectProject(project: typeof projects.$inferSelect) {
         return r;
       })();
   // Searches read only new videos, so the counters of recent ones are refreshed on their own.
-  if (project.mode !== 'upload') {
+  if (project.mode !== 'upload' && !await engineCovers(project.id)) {
     const youtube = await refreshYoutubeFigures(project.id).catch((e) => {
       console.error(`[pipeline] YouTube figures failed for "${project.name}":`, e instanceof Error ? e.message : e);
       return { videos: 0, updated: 0 };
