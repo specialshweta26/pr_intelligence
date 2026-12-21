@@ -5,7 +5,7 @@ import { Flame, UploadCloud } from 'lucide-react';
 import { briefList, getCurrentProject, getBrandEvents } from '@/lib/data';
 import { getTrends } from '@/lib/trends';
 import { PageHeader, EmptyState, fmtNum } from '@/components/ui';
-import { Delta, EvidenceList, HandleTable, Highlights, Section, StatLink, ThemeTable, ToneBar, fmt, link, sideColors, sideLabels, signed } from '@/components/insight-kit';
+import { Delta, EvidenceList, HandleTable, Highlights, Section, StatLink, ThemeTable, ToneBar, fmt, link, sideColors, sideKeys, sideLabels, signed, YoutubeLocked } from '@/components/insight-kit';
 import { TrendChart } from '@/components/trend-chart';
 import { BriefFreshness } from '@/components/brief-freshness';
 import { EventCard } from '@/components/event-card';
@@ -14,7 +14,7 @@ import { chartEvents } from '@/lib/calendar';
 import { requestScope } from '@/lib/intelligence-context';
 import { intelligenceHref, type IntelligenceParams } from '@/lib/intelligence-scope';
 import { isOne8Project, one8CoverageSplit, one8LeadLabels } from '@/lib/one8-coverage';
-import { brandSnapshot, highlights, netSentiment } from '@/lib/portfolio';
+import { brandSnapshot, highlights, netSentiment, rateable } from '@/lib/portfolio';
 import { topicPostsHref } from '@/lib/agilitas-evidence';
 import { agilitasDayCount } from '@/lib/agilitas-scope';
 import { getAgilitasScope } from '@/lib/agilitas-scope-server';
@@ -22,7 +22,8 @@ import { sourceLabel } from '@/lib/source-label';
 import { themeLabel } from '@/lib/themes';
 import { trendPoints } from '@/lib/trend';
 
-const sides = ['article', 'post', 'audience'] as const;
+
+const youtubeWhy = 'YouTube has not been searched for enough of the previous period yet, so a comparison would mislead.';
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<IntelligenceParams> }) {
   const t = await getT();
@@ -52,7 +53,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const accounts = intelligenceHref('/social-accounts', brand.scope);
   const chartMarks = await chartEvents(project.id, scope, evidence);
   const handleHref = (key: string) => `${intelligenceHref('/social-accounts', brand.scope, { handle: key, market: 'all', basis: undefined })}#account-detail`;
-  const points = trendPoints(scope, sides.map((side) => ({ key: side, rows: brand.slots.filter(({ kind }) => kind === side),
+  const points = trendPoints(scope, sideKeys.map((side) => ({ key: side, compared: side !== 'video' || brand.videoBaseline, rows: brand.slots.filter(({ kind }) => kind === side),
     href: (evidenceFrom, evidenceTo) => evidence({ kind: side, evidenceFrom, evidenceTo }) })));
   const namedThemes = brand.themes.filter(({ label }) => label !== 'other').slice(0, 8);
 
@@ -63,23 +64,25 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         subtitle={`${project.mode === 'upload' ? 'Imported data' : 'PR and social'} · ${scope.start} to ${scope.end} IST. Click any number to see its sources.`}
       />
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatLink label="News articles (PR)" color={sideColors.article} value={fmt(brand.article.items)} href={evidence({ kind: 'article' })}
           note={<Delta current={brand.article.items} previous={brand.article.previous} baseline={brand.baseline} />} />
         <StatLink label="Social posts" color={sideColors.post} value={fmt(brand.post.items)} href={evidence({ kind: 'post' })}
           note={<Delta current={brand.post.items} previous={brand.post.previous} baseline={brand.baseline} />} />
+        <StatLink label="YouTube videos" color={sideColors.video} value={fmt(brand.video.items)} href={evidence({ kind: 'video' })}
+          note={<Delta current={brand.video.items} previous={brand.video.previous} baseline={brand.videoBaseline} why={youtubeWhy} />} />
         <StatLink label="Community items" color={sideColors.audience} value={fmt(brand.audience.items)} href={evidence({ kind: 'audience' })} note="Instagram comments, replies, mentions" />
         <StatLink label="Net sentiment" value={signed(netSentiment(brand.all))} href={evidence({ metric: 'sentiment' })}
-          note={`${fmt(brand.all.items - brand.all.unclassified)} of ${fmt(brand.all.items)} items classified`} />
-        <StatLink label="Interactions on posts" value={fmt(brand.post.interactions)} href={evidence({ metric: 'interactions' })} note="Reported likes, comments, shares" />
+          note={`${fmt(rateable(brand.all) - brand.all.unclassified)} of ${fmt(rateable(brand.all))} items classified${brand.videoWithheld ? '. YouTube left out' : ''}`} />
+        <StatLink label="Interactions on posts" value={fmt(brand.post.interactions)} href={evidence({ kind: 'post', metric: 'interactions' })} note="Reported likes, comments, shares" />
       </div>
       <Highlights items={highlights(brand, { evidence, accounts: `${accounts}#add-account` }, themeLabel)} />
 
       <div className="mb-5"><TrendChart title={scope.start === scope.end ? 'Activity by hour' : 'Activity by day'} points={points}
-        series={sides.map((side) => ({ key: side, label: sideLabels[side], color: sideColors[side] }))}
+        series={sideKeys.map((side) => ({ key: side, label: sideLabels[side], color: sideColors[side] }))}
         comparison={brand.baseline ? `${scope.previousStart} to ${scope.previousEnd}` : null} events={chartMarks} /></div>
 
-      <div className="mb-5 grid gap-5 lg:grid-cols-2">
+      <div className="mb-5 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
         {([['article', 'News coverage', brand.articles, 'No articles in this period.'], ['post', 'Social conversation', brand.posts, 'No posts in this period.']] as const).map(([side, title, rows, empty]) =>
           <Section key={side} title={title} action={<Link href={evidence({ kind: side })} className={link}>All {fmt(brand[side].items)}</Link>}>
             <ToneBar tally={brand[side]} label={title} legend href={(sentiment) => evidence({ kind: side, sentiment })} />
@@ -89,6 +92,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </div>
             <EvidenceList rows={rows} empty={empty} />
           </Section>)}
+        <Section title="YouTube videos" className="lg:col-span-2 xl:col-span-1" action={<Link href={evidence({ kind: 'video' })} className={link}>All {fmt(brand.video.items)}</Link>}>
+          {brand.videoWithheld ? <YoutubeLocked what="Sentiment, themes and total views" /> : <ToneBar tally={brand.video} label="YouTube videos" legend href={(sentiment) => evidence({ kind: 'video', sentiment })} />}
+          <div className="my-3 flex flex-wrap gap-1.5 text-xs">
+            <Link href={intelligenceHref('/youtube', brand.scope)} className={`rounded-full bg-white/5 px-2.5 py-1 ${link}`}>Videos and channels</Link>
+            <Link href={intelligenceHref('/youtube/geography', brand.scope)} className={`rounded-full bg-white/5 px-2.5 py-1 ${link}`}>Where they come from</Link>
+          </div>
+          <EvidenceList rows={brand.videos} empty="No videos in this period." />
+        </Section>
       </div>
 
       <Section className="mb-5" title="Themes" note="What people talk about, where, and how it lands" action={<Link href={intelligenceHref('/themes', brand.scope)} className={link}>All themes and topics</Link>}>

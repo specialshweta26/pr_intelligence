@@ -5,7 +5,7 @@ import { getProjects } from '@/lib/data';
 import { getDb, getMeta } from '@/lib/db';
 import { instagramAudienceItems } from '@/lib/db/schema';
 import { brandContext } from '@/lib/intelligence-context';
-import { getBrandPulse, getIntelligenceEvidence, hasBaseline, type BrandPulseRow, type IntelligenceContext } from '@/lib/intelligence-query';
+import { baselines, getBrandPulse, getIntelligenceEvidence, type BrandPulseRow, type IntelligenceContext } from '@/lib/intelligence-query';
 import { followerHistory, periodChange } from '@/lib/metric-history';
 import type { IntelligenceScope } from '@/lib/intelligence-scope';
 import { socialAccountDashboard } from '@/lib/social-accounts';
@@ -35,6 +35,10 @@ export function netSentiment({ positive, neutral, mixed, negative }: Pick<Tally,
   return classified ? 100 * (positive - negative) / classified : null;
 }
 
+/** Items that can have a sentiment. YouTube videos have none until YouTube approves it. */
+export const rateable = ({ positive, neutral, mixed, negative, unclassified }: Pick<Tally, 'positive' | 'neutral' | 'mixed' | 'negative' | 'unclassified'>) =>
+  positive + neutral + mixed + negative + unclassified;
+
 /** Sum the rows that share a label, largest first. Labels with no items in the period are dropped. */
 export function rank(rows: BrandPulseRow[]) {
   const groups = new Map<string, BrandPulseRow[]>();
@@ -43,6 +47,7 @@ export function rank(rows: BrandPulseRow[]) {
     label, detail: entries[0].detail, ...tally(entries),
     article: tally(entries.filter(({ kind }) => kind === 'article')),
     post: tally(entries.filter(({ kind }) => kind === 'post')),
+    video: tally(entries.filter(({ kind }) => kind === 'video')),
     audience: tally(entries.filter(({ kind }) => kind === 'audience')),
   })).filter(({ items }) => items > 0).sort((a, b) => b.items - a.items || a.label.localeCompare(b.label));
 }
@@ -82,21 +87,27 @@ export async function brandSnapshot(project: Project, scope: IntelligenceScope, 
 /** The same figures for a scope that is already resolved. */
 export async function snapshotOf(context: Awaited<ReturnType<typeof brandContext>> & IntelligenceContext, scope: IntelligenceScope, latest = 4) {
   const { project } = context;
-  const newest = (kind: 'article' | 'post') => scope.kind && scope.kind !== kind ? { rows: [], total: 0 }
+  const newest = (kind: 'article' | 'post' | 'video') => scope.kind && scope.kind !== kind ? { rows: [], total: 0 }
     : getIntelligenceEvidence({ ...context, scope: { ...context.scope, kind } }, { page: 1 }, latest);
-  const [pulse, baseline, social, tones, articles, posts] = await Promise.all([
-    getBrandPulse(context), hasBaseline(context), socialAccountDashboard(project, scope),
-    audienceTone(project.id, context.instagramAccounts, scope), newest('article'), newest('post'),
+  const [pulse, compared, social, tones, articles, posts, videos] = await Promise.all([
+    getBrandPulse(context), baselines(context), socialAccountDashboard(project, scope),
+    audienceTone(project.id, context.instagramAccounts, scope), newest('article'), newest('post'), newest('video'),
   ]);
   const followers = await followerHistory(project.id, social.accounts.map(({ key }) => key), scope.end);
   const section = (name: BrandPulseRow['section']) => pulse.filter((row) => row.section === name);
   const side = (kind: Side) => tally(section('side').filter((row) => row.kind === kind));
+  const video = side('video');
+  const all = tally(section('side'));
+  // A total is compared without YouTube while YouTube's earlier days are missing.
+  const steady = compared.video || !(video.items + video.previous);
   return {
-    project, name: brandName(project.name), scope: context.scope, baseline,
-    all: tally(section('side')), article: side('article'), post: side('post'), audience: side('audience'),
+    project, name: brandName(project.name), scope: context.scope, baseline: compared.base, videoBaseline: compared.video,
+    all, video, compared: steady ? all : tally(section('side').filter(({ kind }) => kind !== 'video')), comparedWithoutVideo: !steady,
+    /** YouTube videos are counted here, but have no sentiment, themes or interactions until YouTube approves it. */
+    videoWithheld: rateable(video) < video.items, article: side('article'), post: side('post'), audience: side('audience'),
     themes: rank(section('theme')), topics: rank(section('topic')), sources: rank(section('source')),
     publications: rank(section('publication')), slots: section('slot'), themeSources: section('themeSource'),
-    articles: articles.rows, posts: posts.rows,
+    articles: articles.rows, posts: posts.rows, videos: videos.rows,
     handles: social.accounts.map(({ key, platform, identifier, label, followers: current, totals, issue, refreshedAt, credentialSet }) => ({
       key, platform, identifier, label, followers: current, totals, issue, refreshedAt, credentialSet,
       growth: periodChange(followers.get(key) ?? [], scope.start, scope.end),
@@ -125,23 +136,24 @@ export function highlights(brand: BrandSnapshot, links: {
   evidence: (filters: Record<string, string | undefined>) => string; accounts: string;
 }, themeName: (id: string) => string): Highlight[] {
   const found: Highlight[] = [];
-  const { name, all, article, post } = brand;
+  const { name, all, article, post, video } = brand;
+  const rated = rateable(all);
   if (!all.items) return [{ tone: 'setup', text: `${name} has no matching coverage in this period.`, href: links.evidence({}), action: 'Check filters' }];
   const worst = brand.themes.filter(({ label, negative }) => label !== 'other' && negative >= 2)
     .sort((a, b) => b.negative / b.items - a.negative / a.items)[0];
   if (worst) found.push({ tone: 'bad', text: `${name}: ${themeName(worst.label)} draws the most criticism, with ${worst.negative} negative of ${worst.items} items.`,
     href: links.evidence({ theme: worst.label, sentiment: 'negative' }), action: 'Read them' });
-  if (brand.baseline) for (const [kind, label, side] of [['article', 'news articles', article], ['post', 'social posts', post]] as const) {
-    if (side.previous < 5) continue;
+  for (const [kind, label, side, compared] of [['article', 'news articles', article, brand.baseline], ['post', 'social posts', post, brand.baseline], ['video', 'YouTube videos', video, brand.videoBaseline]] as const) {
+    if (!compared || side.previous < 5) continue;
     const change = Math.round((side.items / side.previous - 1) * 100);
     if (Math.abs(change) >= 25) found.push({ tone: change > 0 ? 'good' : 'bad', text: `${name}: ${label} ${change > 0 ? 'up' : 'down'} ${Math.abs(change)}% on the previous period.`,
       href: links.evidence({ kind }), action: 'See items' });
   }
   const lead = brand.themes.find(({ label }) => label !== 'other' && label !== 'market');
-  if (lead) found.push({ tone: 'info', text: `${name} is mostly discussed for ${themeName(lead.label)}, in ${lead.items} of ${all.items} items.`,
+  if (lead) found.push({ tone: 'info', text: `${name} is mostly discussed for ${themeName(lead.label)}, in ${lead.items} of ${rated} items.`,
     href: links.evidence({ theme: lead.label }), action: 'See items' });
-  if (all.unclassified >= 10 && all.unclassified / all.items >= 0.3) found.push({ tone: 'setup',
-    text: `${name}: ${all.unclassified} of ${all.items} items have no sentiment yet, so its tone and themes are incomplete.`,
+  if (all.unclassified >= 10 && all.unclassified / rated >= 0.3) found.push({ tone: 'setup',
+    text: `${name}: ${all.unclassified} of ${rated} items have no sentiment yet, so its tone and themes are incomplete.`,
     href: links.evidence({ sentiment: 'unclassified' }), action: 'See items' });
   if (!brand.handles.length) found.push({ tone: 'setup', text: `${name} has no connected social handle.`, href: links.accounts, action: 'Connect one' });
   return found;

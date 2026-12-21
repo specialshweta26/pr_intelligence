@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { EmptyState, PageHeader } from '@/components/ui';
-import { Count, Delta, EvidenceList, HandleTable, Highlights, NetSentiment, Section, ToneBar, fmt, link, sideColors, sideLabels } from '@/components/insight-kit';
+import { Count, Delta, EvidenceList, HandleTable, Highlights, NetSentiment, Section, ToneBar, fmt, link, sideColors, sideKeys, sideLabels } from '@/components/insight-kit';
 import { TrendChart } from '@/components/trend-chart';
 import { SubmitButton } from '@/components/submit-button';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
@@ -16,7 +16,6 @@ import { setPortfolioBrand } from './actions';
 
 export const metadata = { title: 'All brands' };
 const brandColors = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#9085e9'];
-const sides = ['article', 'post', 'audience'] as const;
 
 export default async function PortfolioPage({ searchParams }: { searchParams: Promise<IntelligenceParams> }) {
   const [params, user, { shown, hidden }] = await Promise.all([searchParams, getCurrentUser(), portfolioProjects()]);
@@ -46,7 +45,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
   const sourceRows = [...new Set(brands.flatMap((brand) => brand.sources.map(({ label }) => label)))]
     .map((source) => ({ source, cells: brands.map((brand) => brand.sources.find(({ label }) => label === source)) }))
     .map((row) => ({ ...row, total: row.cells.reduce((sum, cell) => sum + (cell?.items ?? 0), 0) })).sort((a, b) => b.total - a.total);
-  const newest = (side: 'articles' | 'posts') => brands.flatMap((brand) => brand[side].map((row) => ({ ...row, brand: brand.name })))
+  const newest = (side: 'articles' | 'posts' | 'videos') => brands.flatMap((brand) => brand[side].map((row) => ({ ...row, brand: brand.name })))
     .sort((a, b) => new Date(b.published_at).valueOf() - new Date(a.published_at).valueOf()).slice(0, 8);
   const handles = brands.flatMap((brand) => brand.handles.map((handle) => ({ ...handle, brand: brand.name, brandId: brand.project.id })));
   const brandOf = (handle: { brand?: string; key: string }) => handles.find((entry) => entry.key === handle.key && entry.brand === handle.brand)!.brandId;
@@ -64,14 +63,14 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
             <h2 className="text-lg font-semibold"><Link href={to(id, '/')} className="hover:text-sky-300">{brand.name}</Link></h2>
             <Link href={to(id, '/')} className={`ml-auto text-xs ${link}`}>Open brand →</Link>
           </div>
-          <dl className="grid grid-cols-3 gap-2">
-            {sides.map((side) => <div key={side}>
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {sideKeys.map((side) => <div key={side}>
               <dt className="flex items-center gap-1.5 text-xs text-slate-400"><span className="size-1.5 rounded-full" style={{ background: sideColors[side] }} />{sideLabels[side]}</dt>
               <dd className="text-xl font-semibold"><Count value={brand[side].items} href={evidence(id, { kind: side })} label={`${brand.name} ${sideLabels[side]} items`} /></dd>
             </div>)}
           </dl>
           <div>
-            <p className="mb-1.5 flex items-baseline justify-between gap-2 text-sm"><NetSentiment tally={brand.all} /><Delta current={brand.all.items} previous={brand.all.previous} baseline={brand.baseline} /></p>
+            <p className="mb-1.5 flex items-baseline justify-between gap-2 text-sm"><NetSentiment tally={brand.all} /><span><Delta current={brand.compared.items} previous={brand.compared.previous} baseline={brand.baseline} />{brand.baseline && brand.comparedWithoutVideo && <span className="text-xs text-slate-400" title="YouTube has not been searched for enough of the previous period yet."> without YouTube</span>}</span></p>
             <ToneBar tally={brand.all} label={brand.name} href={(sentiment) => evidence(id, { sentiment })} />
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -90,7 +89,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
 
     <div className="mb-5"><TrendChart title={scope.start === scope.end ? 'Mentions by hour' : 'Mentions by day'} points={points}
       series={brands.map((brand, index) => ({ key: String(brand.project.id), label: brand.name, color: brandColors[index % brandColors.length] }))}
-      comparison={brands.every(({ baseline }) => baseline) ? `${scope.previousStart} to ${scope.previousEnd}` : null} events={events} /></div>
+      comparison={brands.every(({ baseline, comparedWithoutVideo }) => baseline && !comparedWithoutVideo) ? `${scope.previousStart} to ${scope.previousEnd}` : null} events={events} /></div>
 
     <Section className="mb-5" title="Themes by brand" note="Items that mention each theme. One item can belong to several." action={<Link href={to(undefined, '/themes')} className={link}>Explore themes</Link>}>
       <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
@@ -113,9 +112,10 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
         tone={(handle, sentiment) => evidence(brandOf(handle), { account: handle.identifier, sentiment, market: 'all' })} /> : <p className="text-sm text-slate-400">No handles are connected yet.</p>}
     </Section>
 
-    <div className="mb-5 grid gap-5 lg:grid-cols-2">
+    <div className="mb-5 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
       <Section title="Latest news coverage" note="Opens the original article"><EvidenceList rows={newest('articles')} brand empty="No articles in this period." /></Section>
       <Section title="Latest social posts" note="Opens the original post"><EvidenceList rows={newest('posts')} brand empty="No posts in this period." /></Section>
+      <Section title="Latest YouTube videos" note="Opens the video on YouTube" className="lg:col-span-2 xl:col-span-1"><EvidenceList rows={newest('videos')} brand empty="No videos in this period." /></Section>
     </div>
 
     <Section title="Where the conversation comes from">

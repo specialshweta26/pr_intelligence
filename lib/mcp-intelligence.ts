@@ -6,7 +6,7 @@ import { adsReport, type AdFigures } from '@/lib/instagram-ads';
 import { instagramOutside } from '@/lib/instagram-outside';
 import { bestOf, hashtagPerformance, instagramComments, instagramReport, instagramTagged, postEngagement, storyTotals } from '@/lib/instagram-report';
 import { scopedContext } from '@/lib/intelligence-context';
-import { getIntelligenceEvidence, getSplitPulse, hasBaseline, type BrandPulseRow, type IntelligenceContext } from '@/lib/intelligence-query';
+import { baselines, getIntelligenceEvidence, getSplitPulse, hasBaseline, type BrandPulseRow, type IntelligenceContext } from '@/lib/intelligence-query';
 import { intelligenceKinds, intelligencePeriods, intelligenceScope, intelligenceSentiments, intelligenceTimeZone, type IntelligenceScope } from '@/lib/intelligence-scope';
 import { languageLabel, marketBases, marketLabel, type MarketBasis } from '@/lib/markets';
 import { brandInput, findBrand, listBrands } from '@/lib/mcp-brands';
@@ -23,7 +23,7 @@ import { themeIds, themeLabel } from '@/lib/themes';
 // and the page give the same figure. None of them calls the AI or an outside service.
 
 export const INTELLIGENCE_TOOLS = [
-  { name: 'agilitas_brands', title: 'Compare brands', description: 'All brands side by side for one period, or one brand: news articles, social posts and comments on own handles, net sentiment, top themes, top publications, connected social handles with followers. Start here for "how are our brands doing" or a first look at one brand.' },
+  { name: 'agilitas_brands', title: 'Compare brands', description: 'All brands side by side for one period, or one brand: news articles, social posts, YouTube videos and comments on own handles, net sentiment, top themes, top publications, connected social handles with followers. Start here for "how are our brands doing" or a first look at one brand.' },
   { name: 'agilitas_pr', title: 'PR intelligence', description: 'Press coverage of a brand: editorial articles (press releases are counted apart), sentiment, how prominently the brand appears, outlet tiers, top publications, rising topics, share of voice against competitors, key messages found in coverage, and the latest articles with links.' },
   { name: 'agilitas_social', title: 'Social intelligence', description: 'The public conversation by channel (Instagram, YouTube, Reddit and others) and the comments on own handles: volume, interactions, sentiment, themes, topics, most active public accounts and communities. News articles are left out; use agilitas_pr for those.' },
   { name: 'agilitas_instagram', title: 'Own Instagram performance', description: 'How a brand’s own Instagram handles perform, from Meta: followers, reach, views, profile visits, posts and engagement, best posts with links, formats, hashtags, stories, paid against organic views, and the tone of comments.' },
@@ -80,6 +80,8 @@ const header = (name: string | undefined, scope: IntelligenceScope, baseline?: b
     ...baseline === undefined ? {} : { compared_with: baseline ? { start: scope.previousStart, end: scope.previousEnd } : null } },
   ...scope.market && scope.market !== 'all' ? { market: marketLabel(scope.market) } : {},
 });
+const noVideoBaseline = 'YouTube has not been searched for enough of the earlier period yet. Do not report growth in YouTube videos.';
+const videoRule = 'YouTube videos are counted, but have no sentiment, themes or interactions here until YouTube approves that use of its data. That is a gap, not a zero.';
 const noBaseline = 'Collection started after the earlier period began, so there is nothing fair to compare with. Do not report growth.';
 
 const tone = (entry: Pick<Tally, 'positive' | 'neutral' | 'mixed' | 'negative' | 'unclassified'>) => ({
@@ -94,7 +96,7 @@ async function brandRow(context: IntelligenceContext & Awaited<ReturnType<typeof
   const { baseline } = brand;
   return {
     brand: brand.name, project_id: brand.project.id, compared_with_previous_period: baseline,
-    all: counted(brand.all, baseline), news_articles: counted(brand.article, baseline), social_posts: counted(brand.post, baseline), comments_and_tags_on_own_handles: counted(brand.audience, baseline),
+    all: counted(brand.all, baseline && !brand.comparedWithoutVideo), news_articles: counted(brand.article, baseline), social_posts: counted(brand.post, baseline), youtube_videos: counted(brand.video, brand.videoBaseline), comments_and_tags_on_own_handles: counted(brand.audience, baseline),
     themes: themesOf(brand.themes, baseline, limit),
     publications: brand.publications.slice(0, limit).map((entry) => ({ name: entry.label, articles: entry.items })),
     sources: brand.sources.slice(0, limit).map((entry) => ({ source: sourceLabel(entry.label), source_id: entry.label, items: entry.items })),
@@ -108,7 +110,7 @@ const evidenceRow = (row: Awaited<ReturnType<typeof getIntelligenceEvidence>>['r
   title: row.title, text: row.preview?.slice(0, 360) || null, url: row.url, publication_or_community: row.community,
   // People who comment on a brand's post did not choose to be listed by name.
   author: row.kind === 'audience' && row.channel !== 'tag' ? undefined : row.author,
-  sentiment: row.sentiment, topics: row.topics, country: row.market ? marketLabel(row.market) : null, language: row.language, interactions: row.interactions,
+  sentiment: row.sentiment === 'withheld' ? null : row.sentiment, topics: row.topics, country: row.market ? marketLabel(row.market) : null, language: row.language, interactions: row.interactions,
 });
 
 const adFigures = (entry: AdFigures & { roas: number | null; costPerPurchase: number | null; clickRate: number | null; costPerThousand: number | null }) => ({
@@ -130,13 +132,14 @@ export function registerIntelligenceTools(server: McpServer) {
     const list = one ? [one.project] : (await listBrands()).filter(({ hidden }) => !hidden).map(({ project }) => project);
     const brands = await Promise.all(list.map(async (project) => brandRow({ ...await scopedContext(project, scope, true), withoutDirectMessages: true }, scope, limit)));
     return answer({ ...header(undefined, scope), brands, notes: ['Net sentiment runs from -100 to +100 over classified items. It is automatic.',
-      'Where compared_with_previous_period is false, collection started too late to compare. Do not report growth for that brand.'] });
+      'Where compared_with_previous_period is false, collection started too late to compare. Do not report growth for that brand.', 'Where youtube_videos has no "previous", YouTube’s earlier days are not searched yet, and "all" is not compared either.', videoRule] });
   });
 
   server.registerTool('agilitas_pr', { ...info('agilitas_pr'), inputSchema: { ...brandInput, ...periodInput, ...marketInput, ...limitInput(10, 25) } }, async (args) => {
     const found = await open(args, { market: args.market });
     if ('error' in found) return fail(found.error);
-    const { project, scope, baseline, name } = found;
+    const { project, scope, name } = found;
+    const baseline = await hasBaseline({ ...found.context, scope: { ...scope, kind: 'article' } });
     const limit = args.limit ?? 10;
     const pr = await withAgilitasScope(scope, () => prIntelligence(project, 30));
     const earlier = <T>(value: T) => baseline ? { previous: value } : {};
@@ -163,25 +166,27 @@ export function registerIntelligenceTools(server: McpServer) {
     source: z.string().regex(/^[a-z0-9_-]{1,60}$/).optional().describe('One channel by source_id, e.g. instagram, youtube, reddit'), ...limitInput(8, 25) } }, async (args) => {
     const found = await open(args, { market: args.market, source: args.source });
     if ('error' in found) return fail(found.error);
-    const { context, scope, baseline, name } = found;
+    const { context, scope, name } = found;
+    const { base: baseline, video: videoBaseline } = await baselines(context);
     const limit = args.limit ?? 8;
     const rows = (await getSplitPulse(context, 'platform')).filter(({ kind }) => kind !== 'article');
-    const describe = (group: BrandPulseRow[]) => {
+    const describe = (group: BrandPulseRow[], compared = baseline) => {
       const read = (section: BrandPulseRow['section']) => rank(group.filter((row) => row.section === section));
-      return { ...counted(tally(group.filter(({ section }) => section === 'side')), baseline), themes: themesOf(read('theme'), baseline, limit),
-        topics: read('topic').slice(0, limit).map((entry) => ({ topic: entry.label, ...counted(entry, baseline) })) };
+      return { ...counted(tally(group.filter(({ section }) => section === 'side')), compared), themes: themesOf(read('theme'), compared, limit),
+        topics: read('topic').slice(0, limit).map((entry) => ({ topic: entry.label, ...counted(entry, compared) })) };
     };
     const posts = rows.filter(({ kind }) => kind === 'post');
+    const videos = rows.filter(({ kind }) => kind === 'video');
     const comments = rows.filter(({ kind }) => kind === 'audience');
-    const channels = [...Map.groupBy(posts, ({ detail }) => detail ?? 'unknown')].map(([id, group]) => {
+    const channels = [...Map.groupBy([...posts, ...videos], ({ detail }) => detail ?? 'unknown')].map(([id, group]) => {
       const read = (section: BrandPulseRow['section']) => rank(group.filter((row) => row.section === section)).slice(0, limit);
-      return { channel: sourceLabel(id), source_id: id, ...describe(group),
+      return { channel: sourceLabel(id), source_id: id, ...describe(group, id === 'youtube' ? videoBaseline : baseline),
         most_active_accounts: read('voice').map((entry) => ({ name: entry.label, posts: entry.items, interactions: entry.interactions })),
         communities: read('community').map((entry) => ({ name: entry.label, posts: entry.items })) };
     }).filter(({ items }) => items > 0).sort((a, b) => b.items - a.items);
-    return answer({ ...header(name, scope, baseline), public_posts: describe(posts), comments_and_tags_on_own_handles: describe(comments), channels,
-      notes: [...baseline ? [] : [noBaseline], 'Interactions are the likes, comments and shares the channel reported. A missing figure was not reported; it is not zero.',
-        'Private messages are never included.', 'To read the posts use agilitas_search with kind "post", or "audience" for comments.'] });
+    return answer({ ...header(name, scope, baseline), public_posts: describe(posts), youtube_videos: describe(videos, videoBaseline), comments_and_tags_on_own_handles: describe(comments), channels,
+      notes: [...baseline ? [] : [noBaseline], ...videos.length && !videoBaseline ? [noVideoBaseline] : [], ...videos.length ? [videoRule] : [], 'Interactions are the likes, comments and shares the channel reported. A missing figure was not reported; it is not zero.',
+        'Private messages are never included.', 'To read the posts use agilitas_search with kind "post", "video" for YouTube, or "audience" for comments.'] });
   });
 
   server.registerTool('agilitas_instagram', { ...info('agilitas_instagram'), inputSchema: { ...brandInput, ...periodInput,
@@ -303,7 +308,7 @@ export function registerIntelligenceTools(server: McpServer) {
   });
 
   server.registerTool('agilitas_markets', { ...info('agilitas_markets'), inputSchema: { ...brandInput, ...periodInput,
-    kind: z.enum(['article', 'post', 'audience']).optional().describe('News articles, public posts, or comments on own handles. Default: all'), ...limitInput(10, 30) } }, async (args) => {
+    kind: z.enum(['article', 'post', 'video', 'audience']).optional().describe('News articles, public posts, YouTube videos, or comments on own handles. Default: all'), ...limitInput(10, 30) } }, async (args) => {
     const found = await open(args, { market: 'all', kind: args.kind });
     if ('error' in found) return fail(found.error);
     const { context, scope, baseline, name } = found;
@@ -355,7 +360,7 @@ export function registerIntelligenceTools(server: McpServer) {
 
   server.registerTool('agilitas_search', { ...info('agilitas_search'), inputSchema: { ...brandInput, ...periodInput, ...marketInput,
     q: z.string().trim().max(180).optional().describe('One word or exact phrase found in the title, text, author or topics'),
-    kind: z.enum(['article', 'post', 'audience']).optional().describe('News articles, public posts, or comments, replies and tags on own Instagram handles. Default: all'),
+    kind: z.enum(['article', 'post', 'video', 'audience']).optional().describe('News articles, public posts, YouTube videos, or comments, replies and tags on own Instagram handles. Default: all'),
     interaction: z.enum(['comments', 'comment', 'reply', 'tag', 'mention']).optional().describe('Only with audience items. "comments" is comments and replies together'),
     source: z.string().regex(/^[a-z0-9_-]{1,60}$/).optional().describe('source_id from another tool, e.g. googlenews, instagram, youtube, reddit'),
     sentiment: z.enum(intelligenceSentiments).optional(), theme: z.enum(themeIds as [string, ...string[]]).optional().describe('theme_id from another tool'),

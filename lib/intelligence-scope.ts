@@ -13,7 +13,7 @@ export const intelligencePeriods = {
   '60d': 'Last 60 days', '90d': 'Last 90 days', '180d': 'Last 180 days', '365d': 'Last 365 days', custom: 'Custom date range',
 } as const;
 export const intelligenceSentiments = ['positive', 'negative', 'neutral', 'mixed', 'unclassified'] as const;
-export const intelligenceKinds = { article: 'News articles', post: 'Social and other posts', audience: 'Instagram audience' } as const;
+export const intelligenceKinds = { article: 'News articles', post: 'Social and other posts', video: 'YouTube videos', audience: 'Instagram audience' } as const;
 export const intelligenceInteractions = { comments: 'Comments and replies', comment: 'Comments', reply: 'Replies', tag: 'Tagged posts', mention: '@mentions', dm: 'Direct messages' } as const;
 export const intelligenceBuckets = { day: 'Daily', week: 'Weekly', month: 'Monthly' } as const;
 const formats = ['image', 'reel', 'video', 'carousel', 'unknown'] as const;
@@ -65,6 +65,7 @@ export function intelligenceScope(params: IntelligenceParams, now = new Date()) 
   if (invalidRange) period = '30d';
   const [start, end] = period === 'custom' && customFrom && customTo ? [customFrom, customTo] : periodDates(period, today);
   const length = Math.round((date(end).valueOf() - date(start).valueOf()) / dayMs) + 1;
+  const kind = enumValue(read('kind'), Object.keys(intelligenceKinds) as (keyof typeof intelligenceKinds)[]);
   return {
     brand: positiveId(read('brand')), period, start, end, today, invalidRange,
     from: absoluteDay(start), to: absoluteDay(shift(end, 1)), previousFrom: absoluteDay(shift(start, -length)),
@@ -72,7 +73,8 @@ export function intelligenceScope(params: IntelligenceParams, now = new Date()) 
     clock: enumValue(read('clock'), ['published', 'collected'] as const) ?? 'published',
     bucket: enumValue(read('bucket'), Object.keys(intelligenceBuckets) as (keyof typeof intelligenceBuckets)[]) ?? 'week',
     timeline: enumValue(read('timeline'), ['volume', 'source', 'sentiment', 'topic'] as const) ?? 'volume',
-    kind: enumValue(read('kind'), Object.keys(intelligenceKinds) as (keyof typeof intelligenceKinds)[]),
+    // Links saved before YouTube had its own type ask for YouTube posts.
+    kind: kind === 'post' && read('source') === 'youtube' ? 'video' as const : kind,
     source: read('source')?.match(/^[a-z0-9_-]{1,60}$/)?.[0],
     account: read('account')?.match(/^\d{5,30}$/)?.[0],
     /** One of the brand's own Instagram posts, to read the comments on it. */

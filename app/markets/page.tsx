@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { EmptyState, PageHeader } from '@/components/ui';
-import { Count, Delta, NetSentiment, Section, StatLink, ToneBar, fmt, link, sideLabels, signed } from '@/components/insight-kit';
+import { Count, Delta, NetSentiment, Section, StatLink, ToneBar, fmt, link, sideKeys, sideLabels, signed, YoutubeLocked } from '@/components/insight-kit';
 import { SplitMatrix, SplitTable, tab } from '@/components/split-views';
 import { TrendChart } from '@/components/trend-chart';
 import { getCurrentUser } from '@/lib/auth';
@@ -11,7 +11,7 @@ import { brandContext, requestScope } from '@/lib/intelligence-context';
 import { getSplitPulse, hasBaseline, type BrandPulseRow } from '@/lib/intelligence-query';
 import { intelligenceHref, intelligenceKinds, type IntelligenceParams } from '@/lib/intelligence-scope';
 import { homeMarket, languageLabel, marketBases, marketLabel, marketMode, marketRegion, type MarketBasis } from '@/lib/markets';
-import { netSentiment, portfolioProjects, rank, tally } from '@/lib/portfolio';
+import { netSentiment, portfolioProjects, rank, rateable, tally } from '@/lib/portfolio';
 import { sourceLabel } from '@/lib/source-label';
 import { themes } from '@/lib/themes';
 import { trendPoints } from '@/lib/trend';
@@ -66,17 +66,18 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
   const languageSources = sources.map(({ label }) => ({ key: label, label: sourceLabel(label),
     cells: charted.map((language) => rank(of(languageRows, 'source', (value) => value === language.label).filter((row) => row.label === label))[0]) }));
   // Share of the market's items that mention the theme, which is comparable between a large and a small market.
-  const themeShare = (index: number, theme: string) => 100 * (themeRows.find(({ key }) => key === theme)?.cells[index]?.items ?? 0) / [home, abroad][index].items;
-  const distinct = home.items >= 10 && abroad.items >= 10 ? themes.filter(({ id }) => id !== 'other')
+  const themeShare = (index: number, theme: string) => 100 * (themeRows.find(({ key }) => key === theme)?.cells[index]?.items ?? 0) / (rateable([home, abroad][index]) || 1);
+  const distinct = rateable(home) >= 10 && rateable(abroad) >= 10 ? themes.filter(({ id }) => id !== 'other')
     .map(({ id, label }) => ({ id, label, home: themeShare(0, id), abroad: themeShare(1, id) }))
     .filter((row) => row.home - row.abroad >= 10).sort((a, b) => (b.home - b.abroad) - (a.home - a.abroad)).slice(0, 4) : [];
 
   return <>
     <PageHeader title="Country & language" subtitle={`${name} · ${scope.start} to ${scope.end} IST. What belongs to India, what is international, and in which language.`} />
     <nav aria-label="Content type" className="mb-4 flex flex-wrap gap-1">
-      {[undefined, 'article', 'post', 'audience'].map((kind) => <Link key={kind ?? 'all'} href={intelligenceHref('/markets', context.scope, { kind })} aria-current={scope.kind === kind ? 'page' : undefined}
-        className={tab(scope.kind === kind)}>{kind ? sideLabels[kind as keyof typeof sideLabels] : 'All content'}</Link>)}
+      {[undefined, ...sideKeys].map((kind) => <Link key={kind ?? 'all'} href={intelligenceHref('/markets', context.scope, { kind })} aria-current={scope.kind === kind ? 'page' : undefined}
+        className={tab(scope.kind === kind)}>{kind ? sideLabels[kind] : 'All content'}</Link>)}
     </nav>
+    {rateable(all) < all.items && <div className="mb-4"><YoutubeLocked /></div>}
 
     <div className="mb-5 grid gap-3 md:grid-cols-3">
       <StatLink label={`${name} in India`} color={regionColors.in} value={fmt(home.items)} href={evidence({ market: homeMarket })}
@@ -112,7 +113,7 @@ export default async function MarketsPage({ searchParams }: { searchParams: Prom
       <Section title="What each market talks about" note={distinct.length
         ? `Stronger in India than abroad: ${distinct.map(({ label, home: here, abroad: there }) => `${label} (${Math.round(here)}% of items against ${Math.round(there)}%)`).join(', ')}.`
         : 'Darker cells are the main themes of that market.'}>
-        <SplitMatrix name="Theme" columns={regions.map((id) => ({ key: id, label: marketLabel(id) }))} rows={themeRows} href={(theme, market) => evidence({ theme, market })} />
+        {!themeRows.length ? <p className="text-sm text-slate-400">No themes for this content.</p> : <SplitMatrix name="Theme" columns={regions.map((id) => ({ key: id, label: marketLabel(id) }))} rows={themeRows} href={(theme, market) => evidence({ theme, market })} />}
       </Section>
       <Section title="Where each market talks" note="Darker cells are the main sources of that market.">
         <SplitMatrix name="Source" columns={regions.map((id) => ({ key: id, label: marketLabel(id) }))} rows={homeSources} href={(source, market) => evidence({ source, market })} />

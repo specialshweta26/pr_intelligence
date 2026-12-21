@@ -1,9 +1,10 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
-import { instagramAudienceItems, mentions, prCampaigns, prPlacements, projects } from '@/lib/db/schema';
+import { instagramAudienceItems, mentions, meta, prCampaigns, prPlacements, projects, youtubeBrandSettings } from '@/lib/db/schema';
 import { projectCoverage } from '@/lib/one8-coverage';
 import { marketWhere, placedAudienceSql, placedSql } from '@/lib/markets';
 import { themes } from '@/lib/themes';
+import { youtubeCompared } from '@/lib/youtube/baseline';
 import { bucketDates, type IntelligenceScope } from '@/lib/intelligence-scope';
 
 type Project = typeof projects.$inferSelect;
@@ -17,20 +18,24 @@ export const intelligenceMetrics = {
     filter: sql`kind = 'article'`, measure: sql`count(*)::int`, unit: 'count',
   },
   posts: {
-    label: 'Social and other posts', definition: 'Distinct non-article Listening records that match the brand query.',
+    label: 'Social and other posts', definition: 'Distinct Listening records that match the brand query and are neither articles nor YouTube videos.',
     filter: sql`kind = 'post'`, measure: sql`count(*)::int`, unit: 'count',
+  },
+  videos: {
+    label: 'YouTube videos', definition: 'Distinct YouTube videos that match the brand query.',
+    filter: sql`kind = 'video'`, measure: sql`count(*)::int`, unit: 'count',
   },
   audience: {
     label: 'Instagram audience items', definition: 'Distinct audience items from authorized owned accounts. A tagged post and a mention on that same post count once.',
     filter: sql`kind = 'audience'`, measure: sql`count(*)::int`, unit: 'count',
   },
   interactions: {
-    label: 'Reported post interactions', definition: 'Sum of available likes, comments and shares on Listening posts using the latest stored counters. Views and audience text items are excluded.',
-    filter: sql`kind = 'post' and interactions is not null`, measure: sql`sum(interactions)::float8`, unit: 'count',
+    label: 'Reported post interactions', definition: 'Sum of available likes, comments and shares on Listening posts using the latest stored counters. Views, audience text items and, until YouTube approves it, YouTube videos are excluded.',
+    filter: sql`kind in ('post', 'video') and interactions is not null`, measure: sql`sum(interactions)::float8`, unit: 'count',
   },
   sentiment: {
     label: 'Net sentiment score', definition: '100 × (positive − negative) ÷ classified items. Neutral and mixed are in the denominator. Unclassified items are excluded.',
-    filter: sql`sentiment <> 'unclassified'`,
+    filter: sql`sentiment not in ('unclassified', 'withheld')`,
     measure: sql`100.0 * ((count(*) filter (where sentiment = 'positive')) - (count(*) filter (where sentiment = 'negative'))) / nullif(count(*), 0)`, unit: 'points',
   },
 } as const;
@@ -52,8 +57,17 @@ const likes = numericEngagement('likes');
 const comments = numericEngagement('comments');
 const shares = numericEngagement('shares');
 
+/**
+ * YouTube does not allow new scores or totals made from its data without its approval. Until an admin records it, a brand
+ * whose videos come from the YouTube engine keeps them out of sentiment, themes and interactions, as `youtubeAnalysisOff` does.
+ */
+const withheldSql = (projectId: number) => sql`${isVideo} and exists (select 1 from ${meta} join ${youtubeBrandSettings} on ${youtubeBrandSettings.projectId} = ${projectId}
+  and ${youtubeBrandSettings.active} where ${meta.key} = 'youtube_settings' and ${meta.value}->>'enabled' = 'true' and coalesce(${meta.value}->>'derivedAnalysisApproved', 'false') <> 'true')`;
+const isVideo = sql`(${mentions.source} = 'youtube' and ${mentions.kind} = 'post')`;
+
 function collection({ project, scope, instagramAccounts, homeAccounts, withoutDirectMessages }: IntelligenceContext) {
   const conditions: SQL[] = [];
+  const withheld = withheldSql(project.id);
   if (withoutDirectMessages) conditions.push(sql`channel <> 'dm'`);
   if (scope.kind) conditions.push(sql`kind = ${scope.kind}`);
   if (scope.source) conditions.push(sql`platform = ${scope.source}`);
@@ -88,21 +102,21 @@ function collection({ project, scope, instagramAccounts, homeAccounts, withoutDi
   // Preserve URL query strings because some publishers identify articles by a query parameter.
   return sql`with public_records as (
     select distinct on (${mentions.kind}, identity)
-      ${mentions.id}::text as item_id, ${mentions.id} as mention_id, ${mentions.kind} as kind, trim(${mentions.community}) as community,
+      ${mentions.id}::text as item_id, ${mentions.id} as mention_id, case when ${isVideo} then 'video' else ${mentions.kind} end as kind, trim(${mentions.community}) as community,
       ${mentions.source} as platform, ${mentions.source} as channel, ${mentions.title} as title,
       ${mentions.content} as body, trim(${mentions.author}) as author, ${mentions.url} as url,
       null::text as parent_media_id, null::text as account_id, ${mentions.publishedAt} as published_at, ${mentions.fetchedAt} as collected_at,
       nullif(lower(${mentions.country}), '') as country,
       case when lower(${mentions.language}) ~ '^[a-z]{2,3}(-[a-z]{2,8})?$' then lower(${mentions.language}) end as language,
-      case lower(${mentions.sentiment})
+      case when ${withheld} then 'withheld' else case lower(${mentions.sentiment})
         when 'positive' then 'positive' when 'positivo' then 'positive'
         when 'negative' then 'negative' when 'negativo' then 'negative'
         when 'neutral' then 'neutral' when 'neutro' then 'neutral'
-        when 'mixed' then 'mixed' when 'misto' then 'mixed' else 'unclassified' end as sentiment,
-      coalesce(${mentions.topics}, '[]'::jsonb) as topics, '[]'::jsonb as aspects, ${mentions.instagramFormat} as format,
-      case when ${likes} is not null or ${comments} is not null or ${shares} is not null
+        when 'mixed' then 'mixed' when 'misto' then 'mixed' else 'unclassified' end end as sentiment,
+      case when ${withheld} then '[]'::jsonb else coalesce(${mentions.topics}, '[]'::jsonb) end as topics, '[]'::jsonb as aspects, ${mentions.instagramFormat} as format,
+      case when not (${withheld}) and (${likes} is not null or ${comments} is not null or ${shares} is not null)
         then (coalesce(${likes}, 0) + coalesce(${comments}, 0) + coalesce(${shares}, 0))::float8 end as interactions,
-      ${mentions.sentimentScore}::float8 as polarity, ${placedSql(project.marketMode)} as placed,
+      case when not (${withheld}) then ${mentions.sentimentScore}::float8 end as polarity, ${placedSql(project.marketMode)} as placed,
       case when ${mentions.url} ~* '^https?://' then regexp_replace(${mentions.url}, '#.*$', '')
         else ${mentions.source} || ':' || ${mentions.externalId} end as identity,
       0 as repeats
@@ -147,7 +161,7 @@ export async function getIntelligenceOverview(context: IntelligenceContext) {
       select distinct lower(trim(value)) as topic from jsonb_array_elements_text(current_items.topics) where nullif(trim(value), '') is not null
     ) labels group by 2` : sql`
     select 'time', ${point} || '|' || ${scope.timeline === 'source' ? sql`platform` : scope.timeline === 'sentiment' ? sql`sentiment` : sql`''`},
-      count(*)::float8, null::float8 from current_items group by 2`;
+      count(*)::float8, null::float8 from current_items ${scope.timeline === 'sentiment' ? sql`where sentiment <> 'withheld'` : sql``} group by 2`;
   const result = await db.execute(sql`${collection(context)},
     current_items as (select * from scoped where ${between(scope.from, scope.to)}),
     previous_items as (select * from scoped where ${between(scope.previousFrom, scope.from)})
@@ -156,7 +170,7 @@ export async function getIntelligenceOverview(context: IntelligenceContext) {
       (select ${def.measure} from previous_items where ${def.filter})::float8 as previous`), sql` union all `)}
     union all ${timeline}
     union all select 'source', platform, count(*)::float8, null from current_items group by 2
-    union all select 'sentiment', sentiment, count(*)::float8, null from current_items group by 2
+    union all select 'sentiment', sentiment, count(*)::float8, null from current_items where sentiment <> 'withheld' group by 2
     union all select 'topic', topic, count(*)::float8, null from current_items cross join lateral (
       select distinct lower(trim(value)) as topic from jsonb_array_elements_text(current_items.topics)
       where nullif(trim(value), '') is not null
@@ -168,7 +182,7 @@ export async function getIntelligenceOverview(context: IntelligenceContext) {
 
 export type BrandPulseRow = {
   section: 'side' | 'source' | 'theme' | 'topic' | 'publication' | 'slot' | 'themeSource' | 'market' | 'basis' | 'language' | 'voice' | 'community';
-  label: string; detail: string | null; kind: 'article' | 'post' | 'audience';
+  label: string; detail: string | null; kind: 'article' | 'post' | 'video' | 'audience';
   items: number; previous: number; positive: number; neutral: number; mixed: number; negative: number; unclassified: number; interactions: number | null;
 };
 
@@ -241,16 +255,30 @@ export async function getBrandPulse(context: IntelligenceContext) {
   return result.rows as BrandPulseRow[];
 }
 
-/** True when Agilitas Brand Intelligence was already collecting for this brand at the start of the comparison period. */
-export async function hasBaseline({ project, scope }: IntelligenceContext) {
+/**
+ * Whether the comparison period was collected, so growth means something. `video` is separate because YouTube is searched
+ * day by day: until the earlier days are done, a rise only shows that they are missing.
+ */
+export async function baselines({ project, scope }: IntelligenceContext) {
   const db = await getDb();
-  const [row] = await db.select({ first: sql<string | null>`min(${mentions.fetchedAt})` }).from(mentions)
-    .where(sql`${mentions.projectId} = ${project.id}`);
-  return Boolean(row?.first && new Date(row.first) <= new Date(scope.previousFrom));
+  const [[row], video] = await Promise.all([
+    db.select({ first: sql<string | null>`min(${mentions.fetchedAt})` }).from(mentions).where(sql`${mentions.projectId} = ${project.id}`),
+    youtubeCompared(project.id, scope),
+  ]);
+  const base = Boolean(row?.first && new Date(row.first) <= new Date(scope.previousFrom));
+  return { base, video: video ?? base };
+}
+
+/** The same answer for everything a scope counts together. YouTube matters only when the scope includes it. */
+export async function hasBaseline(context: IntelligenceContext) {
+  const { kind, source, account, interaction, post } = context.scope;
+  const { base, video } = await baselines(context);
+  const withVideo = (!kind || kind === 'video') && (!source || source === 'youtube') && !account && !interaction && !post;
+  return kind === 'video' ? video : base && (video || !withVideo);
 }
 
 export type IntelligenceEvidenceRow = {
-  item_id: string; kind: 'article' | 'post' | 'audience'; platform: string; channel: string;
+  item_id: string; kind: 'article' | 'post' | 'video' | 'audience'; platform: string; channel: string;
   title: string | null; preview: string | null; author: string | null; community: string | null; url: string | null; parent_media_id: string | null;
   /** Other posts the same person left this same comment on. */
   repeats: number;

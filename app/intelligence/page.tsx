@@ -3,7 +3,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { EmptyState, PageHeader } from '@/components/ui';
 import { IntelligenceFilters } from '@/components/intelligence-filters';
 import { resolveIntelligenceContext } from '@/lib/intelligence-context';
-import { intelligenceFacets, getIntelligenceOverview, hasBaseline, intelligenceMetric, intelligenceMetrics } from '@/lib/intelligence-query';
+import { intelligenceFacets, getIntelligenceOverview, baselines, intelligenceMetric, intelligenceMetrics } from '@/lib/intelligence-query';
 import { intelligenceHref, type IntelligenceParams, type IntelligenceScope } from '@/lib/intelligence-scope';
 import { sourceLabel } from '@/lib/source-label';
 
@@ -16,7 +16,7 @@ export default async function IntelligencePage({ searchParams }: { searchParams:
   const context = await resolveIntelligenceContext(await searchParams);
   if (!context) return <EmptyState message="This brand workspace is unavailable. Select a brand you can access." />;
   const { project, scope } = context;
-  const [data, facets, baseline] = await Promise.all([getIntelligenceOverview(context), intelligenceFacets(context), hasBaseline(context)]);
+  const [data, facets, compared] = await Promise.all([getIntelligenceOverview(context), intelligenceFacets(context), baselines(context)]);
   const coverage = data.find(({ section }) => section === 'coverage');
   const freshness = data.find(({ section }) => section === 'freshness')?.label;
   const metrics = data.filter(({ section }) => section === 'metric');
@@ -31,12 +31,13 @@ export default async function IntelligencePage({ searchParams }: { searchParams:
       <p>{scope.start} to {scope.end} IST · Compared with {scope.previousStart} to {scope.previousEnd}{scope.end === scope.today ? ' · Today is in progress' : ''}</p>
       <p>{freshness ? `Latest matching collection ${freshness} IST` : 'Collection timestamp unavailable'}</p>
     </div>
-    <section aria-label="Intelligence metrics" className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <section aria-label="Intelligence metrics" className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {metrics.map((row) => {
         const key = intelligenceMetric(row.label)!;
         const metric = intelligenceMetrics[key];
         const available = key !== 'audience' || context.instagramAccounts.length > 0 && scope.clock === 'published';
         const value = available ? row.value : null;
+        const baseline = key === 'videos' ? compared.video : compared.base;
         const previous = available && baseline && coverage?.previous && (row.previous !== 0 || key === 'sentiment') ? row.previous : null;
         const delta = value != null && previous != null ? value - previous : null;
         return <Link key={key} href={evidence({ metric: key })} className="panel group flex min-h-36 flex-col gap-1.5 p-4 hover:border-sky-400/40">

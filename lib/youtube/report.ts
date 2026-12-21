@@ -47,6 +47,13 @@ export function videosWhere(projectId: number, f: VideoFilters, lateHours: numbe
   return and(...parts);
 }
 
+/** The tags and hashtags uploaders put on a brand's videos, most used first. These are their words, not themes read by AI. */
+export async function uploaderTags(projectId: number, filters: VideoFilters, limit = 40) {
+  const { rows } = await (await getDb()).execute(sql`select words.topic, count(*)::int as n from ${bv} join ${v} on ${v.videoId} = ${bv.videoId}
+    left join ${vg} on ${vg.videoId} = ${v.videoId} cross join lateral ${topicsOf} as words where ${videosWhere(projectId, filters, 0)} group by 1 order by 2 desc, 1 limit ${limit}`);
+  return rows as { topic: string; n: number }[];
+}
+
 /** The brand's own record of a video on the other pages, which holds its sentiment and themes when it was analysed. */
 const ofMention = and(eq(mentions.projectId, bv.projectId), eq(mentions.source, 'youtube'), eq(mentions.externalId, bv.videoId));
 

@@ -40,7 +40,7 @@ export function TrendChart({ points, series, comparison, title, events = [], met
   const overlay = compare && metric === 'items' && comparison;
   const data = points.map((point, index) => ({
     index, label: point.label,
-    ...Object.fromEntries(series.flatMap(({ key }) => [[key, point.values[key]?.[metric] ?? null], [`${key}:before`, point.values[key]?.previous ?? 0]])),
+    ...Object.fromEntries(series.flatMap(({ key }) => [[key, point.values[key]?.[metric] ?? null], [`${key}:before`, point.values[key] ? point.values[key].previous : 0]])),
   }));
   // Days without a reading are gaps, so each reading is marked and joined to the next.
   const sparse = metric === 'net' || metric === 'followers';
@@ -104,7 +104,7 @@ export function TrendChart({ points, series, comparison, title, events = [], met
                 {visible.map(({ key, label, color }) => <p key={key} className="flex items-center gap-2">
                   <span className="h-0.5 w-3 rounded" style={{ background: color }} />
                   <strong className="tabular-nums text-slate-100">{show(point.values[key]?.[metric], metric)}</strong>
-                  <span className="text-slate-300">{label}{overlay ? ` · ${number.format(point.values[key]?.previous ?? 0)} before` : ''}</span>
+                  <span className="text-slate-300">{label}{overlay ? ` · ${point.values[key]?.previous == null ? 'not collected' : number.format(point.values[key].previous)} before` : ''}</span>
                 </p>)}
                 {eventDays.find(({ day }) => day === point.key)?.events.map((event) => <p key={event.id} className="mt-1 max-w-64 text-amber-200">{event.label}: {event.title}</p>)}
                 <p className="mt-1 text-slate-400">Click for the sources</p>

@@ -30,7 +30,7 @@ export default async function PrIntelligencePage({ searchParams }: { searchParam
   const [report, events, baseline] = await Promise.all([
     prIntelligence(project, days, country),
     getBrandEvents(project.id, { days, country }),
-    global ? hasBaseline({ project, scope: global }) : true,
+    global ? hasBaseline({ project, scope: { ...global, kind: 'article' } }) : true,
   ]);
   // These figures drop repeats and press releases, so they open their exact articles.
   const exact = (ids: number[]) => agilitasEvidenceHref(project.id, global, { coverage: 'all', giorni: global ? undefined : days, ids: ids.slice(0, 400).join(',') }, '/listening');

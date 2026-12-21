@@ -7,8 +7,9 @@ import { sourceLabel } from '@/lib/source-label';
 import { themeLabel } from '@/lib/themes';
 import { socialPlatforms } from '@/lib/social-account-platforms';
 
-export const sideColors = { article: '#3987e5', post: '#d95926', audience: '#199e70' } as const;
-export const sideLabels = { article: 'News (PR)', post: 'Social', audience: 'Community' } as const;
+export const sideColors = { article: '#3987e5', post: '#d95926', video: '#e3c34a', audience: '#199e70' } as const;
+export const sideLabels = { article: 'News (PR)', post: 'Social', video: 'YouTube', audience: 'Community' } as const;
+export const sideKeys = ['article', 'post', 'video', 'audience'] as const;
 const number = new Intl.NumberFormat('en-IN');
 const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 export const fmt = (value: number | null | undefined) => value == null ? '—' : number.format(value);
@@ -22,8 +23,8 @@ export function Count({ value, href, label, className = '' }: { value: number | 
     : <span className={`tabular-nums text-slate-400 ${className}`}>{fmt(value)}</span>;
 }
 
-export function Delta({ current, previous, baseline }: { current: number; previous: number; baseline: boolean }) {
-  if (!baseline) return <span className="text-xs text-slate-400" title="Agilitas Brand Intelligence started collecting after the previous period began, so a comparison would mislead.">No baseline yet</span>;
+export function Delta({ current, previous, baseline, why = 'Agilitas Brand Intelligence started collecting after the previous period began, so a comparison would mislead.' }: { current: number; previous: number; baseline: boolean; why?: string }) {
+  if (!baseline) return <span className="text-xs text-slate-400" title={why}>No baseline yet</span>;
   if (!previous) return <span className="text-xs text-slate-400">None in previous period</span>;
   const change = Math.round((current / previous - 1) * 100);
   return <span className="text-xs text-slate-300">{change > 0 ? '▲' : change < 0 ? '▼' : '•'} {Math.abs(change)}% <span className="text-slate-400">vs {fmt(previous)} before</span></span>;
@@ -32,6 +33,11 @@ export function Delta({ current, previous, baseline }: { current: number; previo
 const tones = [
   ['positive', 'Positive', '#34d399'], ['neutral', 'Neutral', '#94a3b8'], ['mixed', 'Mixed', '#fbbf24'], ['negative', 'Negative', '#f87171'], ['unclassified', 'Not classified', '#334155'],
 ] as const;
+
+/** Shown where a YouTube figure would need YouTube's approval, so nobody reads the gap as zero. */
+export function YoutubeLocked({ what = 'Sentiment and themes' }: { what?: string }) {
+  return <p className="text-xs text-slate-400">{what} of YouTube videos: off. <Link href="/youtube/setup" className={link}>Needs YouTube’s approval</Link></p>;
+}
 
 /** Sentiment split. Each segment opens the items with that sentiment. */
 export function ToneBar({ tally, href, label, legend }: {
@@ -85,11 +91,11 @@ export function EvidenceList({ rows, brand, empty }: { rows: (IntelligenceEviden
     const headline = cleanHeadline(row.title || row.preview, publisher) || 'Untitled item';
     const color = tones.find(([key]) => key === row.sentiment)?.[2] ?? '#334155';
     return <li key={`${row.brand}:${row.kind}:${row.item_id}`} className="flex gap-2.5 py-2">
-      <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: color }} title={`Sentiment: ${row.sentiment}`} />
+      <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: color }} title={row.sentiment === 'withheld' ? 'Sentiment needs YouTube’s approval' : `Sentiment: ${row.sentiment}`} />
       <div className="min-w-0">
         {url ? <a href={url} target="_blank" rel="noreferrer" className="line-clamp-2 text-sm text-slate-200 hover:text-sky-300">{headline}<ExternalLink className="ml-1 inline size-3 text-slate-500" /></a>
           : <span className="line-clamp-2 text-sm">{headline}</span>}
-        <p className="mt-0.5 truncate text-xs text-slate-400">{[brand && row.brand, publisher, sourceLabel(row.platform), when.format(new Date(row.published_at))].filter(Boolean).join(' · ')}<span className="sr-only"> · {row.sentiment}</span></p>
+        <p className="mt-0.5 truncate text-xs text-slate-400">{[brand && row.brand, publisher, sourceLabel(row.platform), when.format(new Date(row.published_at))].filter(Boolean).join(' · ')}{row.sentiment !== 'withheld' && <span className="sr-only"> · {row.sentiment}</span>}</p>
       </div>
     </li>;
   })}</ul>;
@@ -146,12 +152,13 @@ export function NetSentiment({ tally }: { tally: Tally }) {
 }
 
 type Theme = BrandSnapshot['themes'][number];
-const kinds = ['article', 'post', 'audience'] as const;
 export function ThemeTable({ themes, evidence, rowExtra }: {
   themes: Theme[]; evidence: (filters: Record<string, string | undefined>) => string;
   /** Detail shown under a theme, such as its topics and sources. */
   rowExtra?: (theme: Theme) => React.ReactNode;
 }) {
+  // Videos have no themes until YouTube approves it, and an empty column would read as zero.
+  const kinds = sideKeys.filter((kind) => kind !== 'video' || themes.some(({ video }) => video.items));
   return <div className="overflow-x-auto"><table className="w-full min-w-[600px] text-sm">
     <thead className="border-b border-white/10 text-xs text-slate-400"><tr>
       <th scope="col" className="py-2 pr-3 text-left font-medium">Theme</th><th scope="col" className="px-3 text-right font-medium">Items</th>

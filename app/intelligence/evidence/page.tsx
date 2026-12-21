@@ -92,7 +92,7 @@ export default async function IntelligenceEvidencePage({ searchParams }: { searc
                 {row.collected_at && <p className="mt-1 text-slate-400">Collected {dateFormat.format(new Date(row.collected_at))}</p>}
               </td>
               <td className="min-w-36 p-3 text-xs">
-                <Link href={links({ sentiment: row.sentiment })} className="capitalize text-sky-300 hover:underline">{row.sentiment}</Link>
+                {row.sentiment === 'withheld' ? <span className="text-slate-400">Needs YouTube’s approval</span> : <Link href={links({ sentiment: row.sentiment })} className="capitalize text-sky-300 hover:underline">{row.sentiment}</Link>}
                 {row.polarity != null && <p className="mt-1 text-slate-400">Polarity {metricValue.format(row.polarity)}</p>}
                 {row.topics?.length > 0 && <div className="mt-2 flex flex-wrap gap-1">
                   {row.topics.map((topic, index) => <Link key={`${topic}:${index}`} href={links({ topic })} className="rounded bg-white/5 px-2 py-1 text-slate-300 hover:text-sky-300">{topic}</Link>)}

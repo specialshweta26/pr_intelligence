@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { EmptyState, PageHeader } from '@/components/ui';
-import { Count, Delta, HandleTable, Section, StatLink, ToneBar, fmt, link, signed } from '@/components/insight-kit';
+import { Count, Delta, HandleTable, Section, StatLink, ToneBar, fmt, link, signed, YoutubeLocked } from '@/components/insight-kit';
 import { SplitMatrix, SplitTable, tab } from '@/components/split-views';
 import { TrendChart } from '@/components/trend-chart';
 import { getCurrentUser } from '@/lib/auth';
@@ -9,10 +9,10 @@ import { chartEvents } from '@/lib/calendar';
 import { getCurrentProject } from '@/lib/data';
 import { handleTrend } from '@/lib/handle-trend';
 import { brandContext, requestScope } from '@/lib/intelligence-context';
-import { getSplitPulse, hasBaseline, type BrandPulseRow } from '@/lib/intelligence-query';
+import { baselines, getSplitPulse, type BrandPulseRow } from '@/lib/intelligence-query';
 import { intelligenceHref, type IntelligenceParams } from '@/lib/intelligence-scope';
 import { marketLabel } from '@/lib/markets';
-import { brandSnapshot, netSentiment, rank, tally } from '@/lib/portfolio';
+import { brandSnapshot, netSentiment, rank, rateable, tally } from '@/lib/portfolio';
 import { sourceLabel } from '@/lib/source-label';
 import { themes } from '@/lib/themes';
 import { trendPoints } from '@/lib/trend';
@@ -24,7 +24,7 @@ const preferred: Record<string, string> = { instagram: '#d55181', youtube: '#d95
 const tones = { positive: '#34d399', neutral: '#94a3b8', negative: '#f87171' } as const;
 const channelOf = (row: BrandPulseRow) => row.kind === 'audience' ? 'audience' : row.detail ?? 'unknown';
 const channelLabel = (id: string) => id === 'audience' ? 'Comments on own handles' : sourceLabel(id);
-const channelFilter = (id: string) => id === 'audience' ? { kind: 'audience' } : { kind: 'post', source: id };
+const channelFilter = (id: string) => id === 'audience' ? { kind: 'audience' } : { kind: id === 'youtube' ? 'video' : 'post', source: id };
 
 export default async function ChannelsPage({ searchParams }: { searchParams: Promise<IntelligenceParams> }) {
   const [params, project, user] = await Promise.all([searchParams, getCurrentProject(), getCurrentUser()]);
@@ -32,8 +32,8 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
   const scope = { ...await requestScope(params), kind: undefined };
   const context = await brandContext(project, scope, user);
   const handleHref = (key: string) => `${intelligenceHref('/social-accounts', context.scope, { handle: key, market: undefined, source: '' })}#account-detail`;
-  const [split, baseline, handles, snapshot] = await Promise.all([
-    getSplitPulse(context, 'platform'), hasBaseline(context), handleTrend(project, scope, context.instagramAccounts, handleHref),
+  const [split, compared, handles, snapshot] = await Promise.all([
+    getSplitPulse(context, 'platform'), baselines(context), handleTrend(project, scope, context.instagramAccounts, handleHref),
     brandSnapshot(project, { ...scope, market: undefined, basis: undefined, source: undefined }, 1),
   ]);
   const rows = split.filter(({ kind }) => kind !== 'article');
@@ -45,11 +45,15 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
   const evidence = (filters: Record<string, string | undefined> = {}) => intelligenceHref('/intelligence/evidence', context.scope, filters);
   const current = chosen ? rows.filter((row) => channelOf(row) === chosen) : rows;
   const all = tally(section('side', current));
+  // Rows that mix channels are compared only when YouTube's earlier days were searched too.
+  const baseline = compared.base && (compared.video || !current.some(({ kind }) => kind === 'video'));
   // Evidence links hold one content type. Across channels, posts are the public conversation and comments are listed apart.
   const posts = tally(section('side', current).filter(({ kind }) => kind === 'post'));
   const comments = tally(section('side', current).filter(({ kind }) => kind === 'audience'));
-  const shownKind = chosen === 'audience' ? 'audience' : 'post';
-  const main = shownKind === 'post' ? posts : comments;
+  const videos = tally(section('side', current).filter(({ kind }) => kind === 'video'));
+  const shownKind = chosen === 'audience' ? 'audience' : chosen === 'youtube' ? 'video' : 'post';
+  const main = { post: posts, video: videos, audience: comments }[shownKind];
+  const withheld = rateable(main) < main.items;
   const mainRows = current.filter(({ kind }) => kind === shownKind);
   const mainFilter = chosen ? channelFilter(chosen) : { kind: 'post' };
   const free = [...palette];
@@ -68,7 +72,7 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
   const people = (id: 'voice' | 'community') => {
     // The same name on two channels is two voices.
     const groups = new Map<string, BrandPulseRow[]>();
-    for (const row of section(id, current).filter(({ kind }) => kind === 'post')) groups.set(`${row.detail}\n${row.label}`, [...groups.get(`${row.detail}\n${row.label}`) ?? [], row]);
+    for (const row of section(id, current).filter(({ kind }) => kind !== 'audience')) groups.set(`${row.detail}\n${row.label}`, [...groups.get(`${row.detail}\n${row.label}`) ?? [], row]);
     return [...groups.values()].map((entries) => ({ label: entries[0].label, source: entries[0].detail!, ...tally(entries) }))
       .filter(({ items }) => items > 0).sort((a, b) => b.items - a.items || (b.interactions ?? 0) - (a.interactions ?? 0)).slice(0, 12);
   };
@@ -84,20 +88,21 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
     </nav>
     {!all.items ? <div className="mb-5"><EmptyState message={`No social items${scope.market ? ` for ${marketLabel(scope.market)}` : ''} in this period.`} /></div> : <>
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {chosen !== 'audience' && <StatLink label="Public posts" value={fmt(posts.items)} href={evidence({ ...mainFilter })} note={<Delta current={posts.items} previous={posts.previous} baseline={baseline} />} />}
+        {shownKind === 'post' && <StatLink label="Public posts" value={fmt(posts.items)} href={evidence({ ...mainFilter })} note={<Delta current={posts.items} previous={posts.previous} baseline={compared.base} />} />}
+        {videos.items > 0 && <StatLink label="YouTube videos" value={fmt(videos.items)} href={evidence(channelFilter('youtube'))} note={<Delta current={videos.items} previous={videos.previous} baseline={compared.video} why="YouTube has not been searched for enough of the previous period yet, so a comparison would mislead." />} />}
         {comments.items > 0 && <StatLink label="Comments on own handles" value={fmt(comments.items)} href={evidence({ kind: 'audience' })} note={`Net ${signed(netSentiment(comments))}`} />}
-        <StatLink label={shownKind === 'post' ? 'Net sentiment of posts' : 'Net sentiment'} value={signed(netSentiment(main))} href={evidence({ ...mainFilter, metric: 'sentiment' })} note={`${fmt(main.items - main.unclassified)} of ${fmt(main.items)} classified`} />
-        {shownKind === 'post' && <StatLink label="Interactions on posts" value={fmt(posts.interactions)} href={evidence({ ...mainFilter, metric: 'interactions' })} note="Reported likes, comments and shares" />}
+        <StatLink label={shownKind === 'post' ? 'Net sentiment of posts' : 'Net sentiment'} value={signed(netSentiment(main))} href={evidence({ ...mainFilter, metric: 'sentiment' })} note={withheld ? 'Needs YouTube’s approval' : `${fmt(main.items - main.unclassified)} of ${fmt(main.items)} classified`} />
+        {shownKind !== 'audience' && !withheld && <StatLink label={shownKind === 'video' ? 'Interactions on videos' : 'Interactions on posts'} value={fmt(main.interactions)} href={evidence({ ...mainFilter, metric: 'interactions' })} note="Reported likes, comments and shares" />}
       </div>
 
       <div className="mb-5"><TrendChart title={chosen ? `${channelLabel(chosen)} over time` : 'Channels over time'} series={charted} events={events} comparison={comparison}
         points={trendPoints(scope, charted.map(({ key }) => ({ key, rows: section('slot').filter((row) => channelOf(row) === key),
           href: (evidenceFrom, evidenceTo) => evidence({ ...channelFilter(key), evidenceFrom, evidenceTo }) })))} /></div>
-      <div className="mb-5"><TrendChart title={chosen ? `Sentiment on ${channelLabel(chosen)}` : 'Sentiment of public posts'} metrics={['items']}
+      {withheld ? <div className="mb-5"><YoutubeLocked what="Sentiment, themes and total interactions" /></div> : <div className="mb-5"><TrendChart title={chosen ? `Sentiment on ${channelLabel(chosen)}` : 'Sentiment of public posts'} metrics={['items']}
         points={trendPoints(scope, (Object.keys(tones) as (keyof typeof tones)[]).map((tone) => ({ key: tone,
           rows: section('slot', mainRows).map((row) => ({ ...row, items: row[tone], previous: 0 })),
           href: (evidenceFrom, evidenceTo) => evidence({ ...mainFilter, sentiment: tone, evidenceFrom, evidenceTo }) })))}
-        series={Object.entries(tones).map(([key, color]) => ({ key, label: key[0].toUpperCase() + key.slice(1), color }))} /></div>
+        series={Object.entries(tones).map(([key, color]) => ({ key, label: key[0].toUpperCase() + key.slice(1), color }))} /></div>}
 
       {!chosen && <Section className="mb-5" title="Channel by channel" note="Open a channel for its own sentiment, topics and voices.">
         <SplitTable name="Channel" total={all.items} baseline={baseline} href={(id, filters) => evidence({ ...channelFilter(id), ...filters })}
@@ -105,7 +110,7 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
             themes: rank(section('theme').filter((entry) => channelOf(entry) === row.label)).filter(({ label }) => label !== 'other').map(({ label, items }) => ({ id: label, items })) }))} />
       </Section>}
 
-      <div className="mb-5 grid gap-5 2xl:grid-cols-2">
+      {!withheld && <div className="mb-5 grid gap-5 2xl:grid-cols-2">
         <Section title={chosen ? 'Themes' : 'Themes by channel'} note="Darker cells are the main themes of that channel.">
           {themeRows.length ? <SplitMatrix name="Theme" columns={matrix.map(({ label }) => ({ key: label, label: channelLabel(label) }))} rows={themeRows} href={(theme, id) => evidence({ theme, ...channelFilter(id) })} />
             : <p className="text-sm text-slate-400">No themes yet. They appear once items are classified.</p>}
@@ -114,14 +119,14 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
           {topicRows.length ? <SplitMatrix name="Topic" columns={matrix.map(({ label }) => ({ key: label, label: channelLabel(label) }))} rows={topicRows} href={(topic, id) => evidence({ topic, ...channelFilter(id) })} />
             : <p className="text-sm text-slate-400">No topics yet. They appear once items are classified.</p>}
         </Section>
-      </div>
+      </div>}
 
       {chosen !== 'audience' && <div className="mb-5 grid gap-5 2xl:grid-cols-2">
         <Section title="Who posts about the brand" note="Instagram does not share the author of hashtag posts, so those posts are not listed here.">
-          <People rows={voices} name="Author" empty="No named authors in this selection." href={(row, sentiment) => evidence({ kind: 'post', source: row.source, author: row.label, sentiment })} />
+          <People rows={voices} name="Author" empty="No named authors in this selection." href={(row, sentiment) => evidence({ ...channelFilter(row.source), author: row.label, sentiment })} />
         </Section>
         <Section title="Hashtags and communities" note="Where the posts were found.">
-          <People rows={communities} name="Hashtag or community" empty="No hashtags or communities in this selection." href={(row, sentiment) => evidence({ kind: 'post', source: row.source, community: row.label, sentiment })} />
+          <People rows={communities} name="Hashtag or community" empty="No hashtags or communities in this selection." href={(row, sentiment) => evidence({ ...channelFilter(row.source), community: row.label, sentiment })} />
         </Section>
       </div>}
     </>}
