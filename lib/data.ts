@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { getDb, getMeta } from '@/lib/db';
 import {
@@ -6,7 +6,7 @@ import {
 } from '@/lib/db/schema';
 import { NEWS_SOURCES, SOURCE_CATEGORY } from '@/lib/connectors';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
-import { compiledQueryCondition, loadProjectCoverage, one8Lead, type One8Lead } from '@/lib/one8-coverage';
+import { compiledQueryCondition, firstCopyWhere, loadProjectCoverage, one8Lead, type One8Lead } from '@/lib/one8-coverage';
 import { groupBrandEvents } from '@/lib/brand-events';
 import { getAgilitasScope, agilitasMentionWhere } from '@/lib/agilitas-scope-server';
 import { alertScope } from '@/lib/alerts';
@@ -125,8 +125,8 @@ export type ListeningFilters = {
   authors?: string[];
   /** Mostra solo un insieme preciso di mention (es. i post di una narrazione) */
   ids?: number[];
-  /** Articoli di testata o post social: leggerli separati è il punto. */
-  kind?: 'article' | 'post';
+  /** Articles, social posts or YouTube videos, as the evidence explorer splits them. Videos are stored as posts. */
+  kind?: 'article' | 'post' | 'video';
   /** Solo le menzioni trovate da una query del piano d'ascolto. */
   queryId?: string;
   allCoverage?: boolean;
@@ -138,6 +138,9 @@ export type ListeningFilters = {
   emotion?: string;
   sortBy?: 'data' | 'engagement' | 'rilevanza';
 };
+
+const kindWhere = (kind: NonNullable<ListeningFilters['kind']>) => kind === 'article' ? eq(mentions.kind, 'article')
+  : and(eq(mentions.kind, 'post'), kind === 'video' ? eq(mentions.source, 'youtube') : ne(mentions.source, 'youtube'))!;
 
 function listeningWhere(projectId: number, scope: Awaited<ReturnType<typeof loadProjectCoverage>>, f: ListeningFilters) {
   const query = scope.queries.find((entry) => entry.id === f.queryId);
@@ -152,7 +155,11 @@ function listeningWhere(projectId: number, scope: Awaited<ReturnType<typeof load
   if (f.days && !scope.filters) conds.push(gte(mentions.publishedAt, new Date(Date.now() - f.days * 86400_000)));
   if (f.emotion) conds.push(sql`lower(${mentions.emotion}) = ${f.emotion}`);
   if (f.keywords?.length) conds.push(or(...f.keywords.flatMap((k) => [ilike(mentions.content, `%${k}%`), ilike(mentions.title, `%${k}%`)]))!);
-  if (f.kind) conds.push(eq(mentions.kind, f.kind));
+  if (f.kind) {
+    conds.push(kindWhere(f.kind));
+    // One type at a time is counted as the evidence explorer counts it: copies of one link are one item.
+    if (!f.ids?.length && !f.events) conds.push(firstCopyWhere(inScope ? scope.matching : eq(mentions.projectId, projectId)));
+  }
   if (f.community) conds.push(sql`trim(${mentions.community}) = trim(${f.community}::text)`);
   if (f.topic) conds.push(sql`exists (select 1 from jsonb_array_elements_text(${mentions.topics}) as label(value)
     where lower(trim(label.value)) = lower(trim(${f.topic}::text)))`);
@@ -230,7 +237,7 @@ export async function listeningChannels(projectId: number, filters: ListeningFil
   const shares = reportedMetric('shares');
   const views = reportedMetric('views');
   const sentiment = sql`lower(${mentions.sentiment})`;
-  const where = listeningWhere(projectId, scope, { ...filters, source: undefined, kind: 'post' });
+  const where = listeningWhere(projectId, scope, { ...filters, source: undefined });
 
   return db.select({
     source: mentions.source,
@@ -243,7 +250,7 @@ export async function listeningChannels(projectId: number, filters: ListeningFil
     positive: sql<number>`count(*) filter (where ${sentiment} in ('positive', 'positivo'))`.mapWith(Number),
     neutral: sql<number>`count(*) filter (where ${sentiment} in ('neutral', 'neutro'))`.mapWith(Number),
     negative: sql<number>`count(*) filter (where ${sentiment} in ('negative', 'negativo'))`.mapWith(Number),
-  }).from(mentions).where(and(where, inArray(mentions.source, socialSources)))
+  }).from(mentions).where(and(where, eq(mentions.kind, 'post'), inArray(mentions.source, socialSources)))
     .groupBy(mentions.source).orderBy(desc(sql`count(*)`), mentions.source);
 }
 

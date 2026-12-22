@@ -50,6 +50,7 @@ The health page shows today's calls by endpoint, brand, job and keywords, from `
 All brands, Brand overview, Themes & sentiment, Country & language and the Evidence explorer count YouTube videos as a type of their own (`kind=video`), beside news, social and community. In the database they are still posts; the split is made in `collection()` in `lib/intelligence-query.ts`, so each count equals its evidence link.
 
 - Until YouTube's approval is recorded, videos are counted but have no sentiment, themes or interactions there, including scores saved before the engine started. The pages say "Needs YouTube's approval" instead of showing zero.
+- Listening has the same three types. With one chosen, it counts copies of one link once, as the evidence explorer does. Its unfiltered feed still lists every collected row.
 - Themes & sentiment lists the uploaders' own tags and hashtags, named as such.
 - Growth is shown for videos, and for totals that include them, only when at least 90% of the earlier period's days have been searched (`lib/youtube/baseline.ts`).
 

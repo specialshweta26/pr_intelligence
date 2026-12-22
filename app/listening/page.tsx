@@ -56,8 +56,11 @@ export default async function ListeningPage({ searchParams }: {
       ? sp.coverage
       : (sp.query || sp.ids) && !sp.coverage ? undefined : 'coverage';
   const semanticTerms = sp.st ? sp.st.split('|').filter(Boolean) : undefined;
+  const source = global?.source ?? sp.fonte;
+  // Links saved before YouTube had its own type ask for YouTube posts.
+  const kind = sp.tipo === 'post' && source === 'youtube' ? 'video' : (['article', 'post', 'video'] as const).find((value) => value === sp.tipo);
   const filters: Parameters<typeof listeningData>[1] = {
-    source: global?.source ?? sp.fonte, sentiment: sp.sentiment, language: sp.lingua,
+    source, sentiment: sp.sentiment, language: sp.lingua,
     country: sp.country === 'unknown' || /^[a-z]{2}$/.test(sp.country ?? '') ? sp.country : undefined,
     q: sp.q, days, topic: sp.topic?.trim().slice(0, 100), community: sp.community?.trim().slice(0, 240),
     page: sp.pagina ? Number(sp.pagina) : 1,
@@ -68,7 +71,7 @@ export default async function ListeningPage({ searchParams }: {
     author: sp.autore,
     authors: sp.autori ? sp.autori.split('|').filter(Boolean) : undefined,
     ids: sp.ids ? sp.ids.split(',').map(Number).filter((n) => Number.isFinite(n) && n > 0) : undefined,
-    kind: (sp.tipo === 'article' || sp.tipo === 'post' ? sp.tipo : undefined) as 'article' | 'post' | undefined,
+    kind,
     sortBy: (sp.ordina as 'data' | 'engagement' | 'rilevanza' | undefined) ?? 'data',
     queryId: sp.query,
     allCoverage: sp.coverage === 'all',
@@ -103,7 +106,7 @@ export default async function ListeningPage({ searchParams }: {
   const current = {
     fonte: sp.fonte, sentiment: sp.sentiment, lingua: sp.lingua, q: sp.q, st: sp.st,
     giorni: sp.giorni, rilevanza: sp.rilevanza, autore: sp.autore, autori: sp.autori, ids: sp.ids,
-    tipo: sp.tipo,
+    tipo: kind,
     ordina: sp.ordina,
     query: sp.query,
     country: filters.country, topic: filters.topic, community: filters.community,
@@ -121,6 +124,8 @@ export default async function ListeningPage({ searchParams }: {
 
       <div className="mb-4 flex flex-wrap gap-2 text-xs">
           <Link href={`/intelligence/evidence?${new URLSearchParams({
+            // The page's own source comes after the shared filters, whose empty source would drop it.
+            ...(global ? Object.fromEntries(agilitasParams(global)) : [1, 7, 30, 90, 180, 365].includes(days ?? 90) ? { period: days === 1 ? 'today' : `${days ?? 90}d` } : {}),
             brand: String(project.id),
             ...(filters.kind ? { kind: filters.kind } : filters.source === 'instagram' ? { kind: 'post' } : {}),
             ...(filters.source ? { source: filters.source } : {}),
@@ -130,7 +135,6 @@ export default async function ListeningPage({ searchParams }: {
             ...(filters.q ? { q: filters.q } : {}),
             ...(filters.topic ? { topic: filters.topic } : {}),
             ...(filters.community ? { community: filters.community } : {}),
-            ...(global ? Object.fromEntries(agilitasParams(global)) : [1, 7, 30, 90, 180, 365].includes(days ?? 90) ? { period: days === 1 ? 'today' : `${days ?? 90}d` } : {}),
           })}`} className="rounded-full bg-white/5 px-3 py-1.5 text-sky-300 hover:bg-sky-500/15">Evidence explorer</Link>
           {(one8 ? [
             ['coverage', 'one8 coverage'], ['events', 'Events & launches'], ['kohli', one8LeadLabels.kohli],
@@ -165,7 +169,8 @@ export default async function ListeningPage({ searchParams }: {
 
         <FilterGroup label={t('ui.kind', 'Type')} items={[
           { value: 'article', label: t('ui.articles', 'articles') },
-          { value: 'post', label: t('ui.posts', 'posts') },
+          { value: 'post', label: 'social posts' },
+          { value: 'video', label: 'YouTube videos' },
         ]} param="tipo" current={current} />
         {planQueries.length > 0 && (
           <FilterGroup label="Query" items={planQueries.map((q) => ({ value: q.id, label: q.name }))}
@@ -224,7 +229,7 @@ export default async function ListeningPage({ searchParams }: {
       {showChannels && (project.mode === 'listening' || channels.length > 0) && (
         <ChannelBreakdown channels={channels} sourceStatus={sourceStatus} current={current}
           tracked={global?.source ? [global.source] : project.mode === 'listening'
-            ? PRIMARY_CHANNELS.filter((source, index) => index < 3 || configured.has(source))
+            ? PRIMARY_CHANNELS.filter((source, index) => (index < 3 || configured.has(source)) && (!kind || (source === 'youtube') === (kind === 'video')))
             : []}
           configured={configured} />
       )}

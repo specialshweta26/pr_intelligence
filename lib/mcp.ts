@@ -183,7 +183,7 @@ export function createAgilitasMcpServer(): McpServer {
         source: z.string().optional().describe('Source id, e.g. googlenews, talkwalker, reddit'),
         sentiment: z.enum(['positive', 'neutral', 'negative']).optional(),
         language: z.string().optional().describe('Language code, e.g. it, en'),
-        kind: z.enum(['article', 'post']).optional().describe('Press coverage or social post'),
+        kind: z.enum(['article', 'post', 'video']).optional().describe('Press coverage, social post or YouTube video'),
         days: z.number().int().min(1).max(365).optional().describe('Only the last N days'),
         min_relevance: z.number().int().min(1).max(5).optional().describe('Only mentions rated at least N stars by the AI'),
         sort_by: z.enum(['data', 'engagement', 'rilevanza']).optional().describe('date (default), engagement or relevance'),

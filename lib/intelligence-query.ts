@@ -1,7 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
 import { instagramAudienceItems, mentions, meta, prCampaigns, prPlacements, projects, youtubeBrandSettings } from '@/lib/db/schema';
-import { projectCoverage } from '@/lib/one8-coverage';
+import { itemIdentity, projectCoverage } from '@/lib/one8-coverage';
 import { marketWhere, placedAudienceSql, placedSql } from '@/lib/markets';
 import { themes } from '@/lib/themes';
 import { youtubeCompared } from '@/lib/youtube/baseline';
@@ -117,8 +117,7 @@ function collection({ project, scope, instagramAccounts, homeAccounts, withoutDi
       case when not (${withheld}) and (${likes} is not null or ${comments} is not null or ${shares} is not null)
         then (coalesce(${likes}, 0) + coalesce(${comments}, 0) + coalesce(${shares}, 0))::float8 end as interactions,
       case when not (${withheld}) then ${mentions.sentimentScore}::float8 end as polarity, ${placedSql(project.marketMode)} as placed,
-      case when ${mentions.url} ~* '^https?://' then regexp_replace(${mentions.url}, '#.*$', '')
-        else ${mentions.source} || ':' || ${mentions.externalId} end as identity,
+      ${itemIdentity} as identity,
       0 as repeats
     from ${mentions} where ${projectCoverage(project, 'all').where}
     order by ${mentions.kind}, identity, ${mentions.fetchedAt}, ${mentions.id}

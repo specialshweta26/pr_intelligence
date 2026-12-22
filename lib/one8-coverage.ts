@@ -7,6 +7,14 @@ import { getAgilitasScope, agilitasMentionWhere } from '@/lib/agilitas-scope-ser
 import { defaultMarket, placedWhere } from '@/lib/markets';
 import { compilePlan, fold, requiredGroups, type CompiledQuery } from '@/lib/query-plan';
 
+/** What makes two collected rows the same item: one link, or one source's own id. A query string can name the article, so it is kept. */
+export const itemIdentity = sql`case when ${mentions.url} ~* '^https?://' then regexp_replace(${mentions.url}, '#.*$', '')
+        else ${mentions.source} || ':' || ${mentions.externalId} end`;
+
+/** Keeps the first collected copy of each item, as the evidence explorer does, so both count it once. */
+export const firstCopyWhere = (within: SQL) => sql`${mentions.id} in (select distinct on (${mentions.kind}, ${itemIdentity}) ${mentions.id}
+  from ${mentions} where ${within} order by ${mentions.kind}, ${itemIdentity}, ${mentions.fetchedAt}, ${mentions.id})`;
+
 export function isOne8Project(project: Pick<typeof projects.$inferSelect, 'name' | 'queryPlan'>) {
   return project.name === 'one8 PR Intelligence' || Boolean(project.queryPlan?.queries.some((q) => q.id === 'one8-core'));
 }
@@ -59,7 +67,7 @@ export function projectCoverage(project: CoverageProject, market: string | undef
     ? and(byId, or(...active.map(compiledQueryCondition)) ?? sql`false`)!
     : one8 ? and(byId, one8Coverage)! : byId;
   const where = marketFilter ? and(matching, marketFilter)! : matching;
-  return { where, revision, queries, active, one8, updatedAt: plan?.updatedAt ?? null };
+  return { where, matching, revision, queries, active, one8, updatedAt: plan?.updatedAt ?? null };
 }
 
 export async function getCoverageProject(projectId: number) {

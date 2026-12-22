@@ -70,3 +70,26 @@ test('YouTube is a type of its own, and stays out of sentiment and growth until 
   const approved = (await sides()).video;
   assert.deepEqual([rateable(approved), approved.positive, approved.interactions], [2, 1, 20]);
 });
+
+test('Listening counts each type as its evidence link does', async () => {
+  const { getDb } = await import('../lib/db');
+  const { mentions, projects } = await import('../lib/db/schema');
+  const { listeningChannels, listeningData } = await import('../lib/data');
+  const { getIntelligenceEvidence } = await import('../lib/intelligence-query');
+  const db = await getDb();
+  const [project] = await db.insert(projects).values({ name: 'Listening test' }).returning();
+  const item = (externalId: string, source: string, kind: 'article' | 'post', url: string, minutes = 1, sentiment = 'neutral') => ({ projectId: project.id, externalId, source, kind, url, sentiment, content: 'Words',
+    publishedAt: new Date(Date.now() - 3_600_000), fetchedAt: new Date(Date.now() - minutes * 60_000) });
+  await db.insert(mentions).values([item('a', 'googlenews', 'article', 'https://example.com/a'), item('p', 'reddit', 'post', 'https://example.com/p', 9), item('copy', 'instagram', 'post', 'https://example.com/p#top', 1, 'positive'),
+    item('i', 'instagram', 'post', 'https://example.com/i'), item('v', 'youtube', 'post', 'https://example.com/v')]);
+  const listed = async (filters: Parameters<typeof listeningData>[1]) => (await listeningData(project.id, filters)).total;
+  const scope = { ...intelligenceScope({ period: '7d', market: 'all' }), brand: project.id };
+  for (const [kind, expected] of [['article', 1], ['post', 2], ['video', 1]] as const) {
+    assert.equal(await listed({ kind }), expected, kind);
+    assert.equal((await getIntelligenceEvidence({ project, scope: { ...scope, kind } }, { page: 1 })).total, expected, kind);
+  }
+  // The later copy is left out before any other filter, so filtering cannot bring it back.
+  assert.deepEqual([await listed({ kind: 'post', sentiment: 'positive' }), await listed({ kind: 'post', source: 'instagram' }), await listed({})], [0, 1, 5]);
+  assert.deepEqual((await listeningChannels(project.id, { kind: 'post' })).map(({ source, posts }) => [source, posts]), [['instagram', 1], ['reddit', 1]]);
+  assert.deepEqual((await listeningChannels(project.id, {})).map(({ source, posts }) => [source, posts]), [['instagram', 2], ['reddit', 1], ['youtube', 1]]);
+});
