@@ -75,6 +75,8 @@ export const NAV: NavItem[] = [
   { href: '/content', label: 'Top content', key: 'nav.content', icon: Star, also: ['best posts', 'quality'] },
   { href: '/insights/owned', label: 'Owned vs earned', key: 'nav.owned', icon: BarChart3, also: ['share', 'brand posts'] },
 
+  { section: 'Sales', key: 'nav.sales' },
+  { href: '/attribution', label: 'Order attribution', key: 'nav.attribution', icon: IndianRupee, also: ['first touch', 'last touch', 'first visit', 'paid', 'organic', 'shopify', 'orders', 'revenue', 'acquisition'] },
   { section: 'Google Search', key: 'nav.searchSection' },
   { href: '/search', label: 'Search demand', key: 'nav.searchDemand', icon: Search, also: ['google search console', 'gsc', 'seo', 'branded', 'organic', 'intent'] },
   { href: '/search/queries', label: 'Search queries', key: 'nav.searchQueries', icon: SearchCheck, also: ['keywords', 'ranking', 'position', 'ctr', 'rising'] },

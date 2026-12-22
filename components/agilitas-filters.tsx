@@ -33,7 +33,9 @@ export function AgilitasFilters({ brands, currentId, sources }: {
   const allBrands = pathname === '/portfolio';
   const inEvidence = pathname.startsWith('/intelligence/evidence');
   // These pages choose or compare markets themselves.
-  const ownMarket = inEvidence || pathname === '/markets' || pathname === '/media/markets' || pathname === '/youtube/geography' || pathname.startsWith('/search');
+  // Google's searches and the shop's orders have no news market or source to filter by.
+  const outside = /^\/(?:search|attribution)(?:\/|$)/.test(pathname);
+  const ownMarket = outside || inEvidence || pathname === '/markets' || pathname === '/media/markets' || pathname === '/youtube/geography';
   // Without a choice, a brand with an India rule opens on India and any other brand on every market.
   const mode = allBrands ? 'strict' : brands.find(({ id }) => id === brand)?.marketMode ?? 'all';
   const standard = mode === 'all' ? 'all' : 'in';
@@ -125,7 +127,7 @@ export function AgilitasFilters({ brands, currentId, sources }: {
         {Object.entries({ ...geographyChoices, ...(scope.market && !Object.hasOwn(geographyChoices, scope.market) ? { [scope.market]: scope.market.toUpperCase() } : {}) })
           .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>}
-      {!inEvidence && !allBrands && !pathname.startsWith('/search') && <select aria-label="Source" className={ownMarket ? `${field} ml-auto` : field} value={scope.source ?? ''} onChange={(event) => change({ source: event.target.value })}>
+      {!inEvidence && !allBrands && !outside && <select aria-label="Source" className={ownMarket ? `${field} ml-auto` : field} value={scope.source ?? ''} onChange={(event) => change({ source: event.target.value })}>
         <option value="">All sources</option>
         {[...new Set([...sources, ...(scope.source ? [scope.source] : [])])].sort().map((source) => <option value={source} key={source}>{sourceLabel(source)}</option>)}
       </select>}
