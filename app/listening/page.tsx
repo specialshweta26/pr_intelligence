@@ -19,6 +19,7 @@ import { countryName } from '@/lib/country-codes';
 import { getMeta } from '@/lib/db';
 import { getConnectorCredStatuses } from '@/lib/connector-credentials';
 import type { SourceStatus } from '@/lib/ingest';
+import { sourceStatuses } from '@/lib/youtube/status';
 
 const SENTIMENTS = ['positive', 'neutral', 'negative'];
 const PERIODS = [
@@ -87,7 +88,7 @@ export default async function ListeningPage({ searchParams }: {
     listeningData(project.id, filters),
     articleCoverage(project.id),
     showChannels ? listeningChannels(project.id, filters) : [],
-    showChannels ? getMeta<SourceStatus>('source_status') : null,
+    showChannels ? sourceStatuses(project.id) : null,
     showChannels || showHashtags ? getConnectorCredStatuses() : null,
     showHashtags ? getMeta<InstagramWatchlistReport>(instagramWatchlistReportKey(project.id)) : null,
   ]);

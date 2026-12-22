@@ -93,3 +93,33 @@ test('Listening counts each type as its evidence link does', async () => {
   assert.deepEqual((await listeningChannels(project.id, { kind: 'post' })).map(({ source, posts }) => [source, posts]), [['instagram', 1], ['reddit', 1]]);
   assert.deepEqual((await listeningChannels(project.id, {})).map(({ source, posts }) => [source, posts]), [['instagram', 2], ['reddit', 1], ['youtube', 1]]);
 });
+
+test('YouTube shows how its own engine is doing, not the last result of the search it replaced', async () => {
+  const { getDb, setMeta } = await import('../lib/db');
+  const { projects, youtubeBrandSettings, youtubeCollectionJobs, youtubeCollectionWindows } = await import('../lib/db/schema');
+  const { saveYoutubeSettings } = await import('../lib/youtube/settings');
+  const { sourceStatuses } = await import('../lib/youtube/status');
+  const db = await getDb();
+  const [project, other] = await db.insert(projects).values([{ name: 'Status test' }, { name: 'No engine' }]).returning();
+  await setMeta('source_status', { youtube: { ok: false, count: 0, error: 'timeout', at: '2026-01-01T00:00:00.000Z' }, reddit: { ok: true, count: 3, at: '2026-01-01T00:00:00.000Z' } });
+  const youtube = async (id = project.id) => (await sourceStatuses(id))?.youtube;
+  await saveYoutubeSettings({ enabled: false });
+  assert.equal((await youtube())?.error, 'timeout', 'without the engine the general search still reports');
+  await saveYoutubeSettings({ enabled: true });
+  await db.insert(youtubeBrandSettings).values({ projectId: project.id, active: true });
+  assert.equal(await youtube(), undefined, 'nothing searched yet');
+  assert.equal((await sourceStatuses(project.id))?.reddit.count, 3);
+  assert.equal((await youtube(other.id))?.error, 'timeout');
+
+  const [job] = await db.insert(youtubeCollectionJobs).values({ kind: 'daily' }).returning();
+  const search = (hour: number, status: string, more: Partial<typeof youtubeCollectionWindows.$inferInsert> = {}) => db.insert(youtubeCollectionWindows).values({ jobId: job.id, projectId: project.id, query: 'x', priority: 1, day: '2026-02-01',
+    startAt: new Date('2026-02-01T00:00:00Z'), endAt: new Date('2026-02-02T00:00:00Z'), status, startedAt: new Date(Date.UTC(2026, 1, 2, hour)), finishedAt: status === 'failed' ? null : new Date(Date.UTC(2026, 1, 2, hour, 5)), ...more });
+  await search(1, 'done', { newToBrand: 4 });
+  await search(2, 'failed', { channelId: 'gone', query: null, error: 'playlistNotFound' });
+  await search(3, 'quota');
+  assert.deepEqual(await youtube(), { ok: true, count: 4, error: undefined, at: '2026-02-02T01:05:00.000Z', lastOkAt: '2026-02-02T01:05:00.000Z' });
+  await search(4, 'failed', { error: 'bad key' });
+  assert.deepEqual(await youtube(), { ok: false, count: 4, error: 'bad key', at: '2026-02-02T04:00:00.000Z', lastOkAt: '2026-02-02T01:05:00.000Z' });
+  await search(5, 'done', { newToBrand: 1 });
+  assert.equal((await youtube())?.ok, true);
+});

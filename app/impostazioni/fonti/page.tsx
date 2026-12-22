@@ -1,5 +1,4 @@
 import { Info } from 'lucide-react';
-import { getMeta } from '@/lib/db';
 import {
   CONNECTORS, SOURCE_CATEGORY, CATEGORY_ORDER, CATEGORY_LABEL, type SourceCategory,
 } from '@/lib/connectors';
@@ -9,6 +8,7 @@ import { ConnectorKeys } from '@/components/connector-keys';
 import { PageHeader, fmtDate } from '@/components/ui';
 import { getT } from '@/lib/i18n';
 import type { SourceStatus } from '@/lib/ingest';
+import { sourceStatuses } from '@/lib/youtube/status';
 
 export const metadata = { title: 'Sources' };
 
@@ -44,7 +44,7 @@ export default async function FontiPage() {
   // Hydrate saved keys before reading the "active" status of the connectors.
   await hydrateConnectorCredentials();
   const [sourceStatus, credStatuses, currentUser] = await Promise.all([
-    getMeta<SourceStatus>('source_status'), getConnectorCredStatuses(), getCurrentUser(),
+    sourceStatuses(), getConnectorCredStatuses(), getCurrentUser(),
   ]);
   const canEditKeys = isAdmin(currentUser);
 
