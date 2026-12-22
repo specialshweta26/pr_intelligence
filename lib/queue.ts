@@ -12,6 +12,7 @@ export const QUEUES = {
   analyse: 'brand-analyse',
   check: 'scheduled-check',
   youtube: 'youtube-collect',
+  search: 'search-console',
 } as const;
 
 export type Trigger = 'manual' | 'daily' | 'hashtags';
@@ -38,6 +39,7 @@ export function getBoss() {
     await ensureQueue(boss, QUEUES.check, { policy: 'stately', expireInSeconds: 50 * 60, retryLimit: 0 });
     // Its own queue: a long YouTube backfill never delays the brands' other sources.
     await ensureQueue(boss, QUEUES.youtube, { policy: 'stately', expireInSeconds: 20 * 60, retryLimit: 0 });
+    await ensureQueue(boss, QUEUES.search, { policy: 'stately', expireInSeconds: 20 * 60, retryLimit: 0 });
     return boss;
   })().catch((error) => { holder.agilitasBoss = undefined; throw error; });
   return holder.agilitasBoss;
@@ -82,6 +84,11 @@ export async function queueHashtags(projectId: number) {
 /** Have the YouTube engine look for work now instead of at its next turn. */
 export async function wakeYoutube() {
   if (queueEnabled()) await (await getBoss()).send(QUEUES.youtube, null);
+}
+
+/** Read Search Console now instead of at its next turn. */
+export async function wakeSearch() {
+  if (queueEnabled()) await (await getBoss()).send(QUEUES.search, null);
 }
 
 export async function markRun(runId: number, change: Partial<typeof refreshRuns.$inferInsert>) {

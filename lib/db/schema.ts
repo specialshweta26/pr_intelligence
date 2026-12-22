@@ -1,5 +1,5 @@
 import {
-  pgTable, serial, text, integer, real, jsonb, timestamp, date, boolean, primaryKey, doublePrecision, index,
+  pgTable, serial, text, integer, real, jsonb, timestamp, date, boolean, primaryKey, doublePrecision, index, uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -1166,3 +1166,70 @@ export const youtubeAuditLogs = pgTable('youtube_audit_logs', {
   action: text('action').notNull(),
   detail: text('detail'),
 }, (table) => [index('youtube_audit_at').on(table.at)]);
+
+/** The Search Console property of a brand. A property belongs to one brand, so its searches are never counted twice. */
+export const searchProperties = pgTable('search_properties', {
+  projectId: integer('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+  /** As Search Console names it: `sc-domain:example.com` or `https://www.example.com/`. */
+  property: text('property').notNull().unique(),
+  /** The service account that reads it. Its key is kept encrypted, apart from this table. */
+  account: text('account').notNull(),
+  active: boolean('active').notNull().default(true),
+  brandTerms: jsonb('brand_terms').$type<string[]>().notNull().default([]),
+  peopleTerms: jsonb('people_terms').$type<string[]>().notNull().default([]),
+  competitorTerms: jsonb('competitor_terms').$type<string[]>().notNull().default([]),
+  /** One product per line: the name, or `name: word, word`. */
+  productTerms: jsonb('product_terms').$type<string[]>().notNull().default([]),
+  /** Searches with these words are about something else, such as a lottery. */
+  excludeTerms: jsonb('exclude_terms').$type<string[]>().notNull().default([]),
+  /** When each day was last read, or `final` once Google has stopped changing it. Days are Google's, in Pacific time. */
+  days: jsonb('days').$type<Record<string, string>>().notNull().default({}),
+  firstDay: date('first_day'),
+  /** The last day Google calls complete. */
+  finalDay: date('final_day'),
+  issue: text('issue'),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A day's figures split one way: total, device, country, brand (Google's own split) or page. Page figures do not add up to the total. */
+export const searchDays = pgTable('search_days', {
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  day: date('day').notNull(),
+  dimension: text('dimension').notNull(),
+  key: text('key').notNull(),
+  clicks: doublePrecision('clicks').notNull(),
+  impressions: doublePrecision('impressions').notNull(),
+  position: doublePrecision('position').notNull(),
+}, (table) => [primaryKey({ columns: [table.projectId, table.dimension, table.day, table.key] })]);
+
+/** Each search once per brand, with what the rules make of it. */
+export const searchTerms = pgTable('search_terms', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  query: text('query').notNull(),
+  kind: text('kind').notNull(),
+  segment: text('segment').notNull(),
+  intent: text('intent').notNull(),
+  product: text('product'),
+}, (table) => [uniqueIndex('search_terms_query').on(table.projectId, table.query)]);
+
+export const searchTermDays = pgTable('search_term_days', {
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  day: date('day').notNull(),
+  termId: integer('term_id').notNull().references(() => searchTerms.id, { onDelete: 'cascade' }),
+  clicks: doublePrecision('clicks').notNull(),
+  impressions: doublePrecision('impressions').notNull(),
+  position: doublePrecision('position').notNull(),
+}, (table) => [primaryKey({ columns: [table.projectId, table.day, table.termId] }), index('search_term_days_term').on(table.termId)]);
+
+/** Which page a search found. Kept for recent days only, and only the largest rows of a day. */
+export const searchTermPages = pgTable('search_term_pages', {
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  day: date('day').notNull(),
+  termId: integer('term_id').notNull().references(() => searchTerms.id, { onDelete: 'cascade' }),
+  page: text('page').notNull(),
+  clicks: doublePrecision('clicks').notNull(),
+  impressions: doublePrecision('impressions').notNull(),
+  position: doublePrecision('position').notNull(),
+}, (table) => [primaryKey({ columns: [table.projectId, table.day, table.termId, table.page] }), index('search_term_pages_term').on(table.termId)]);

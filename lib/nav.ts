@@ -3,7 +3,7 @@ import {
   Star, Bell, FileText, Settings, Activity, MessageSquareText, GitBranch,
   Diff, PenLine, MonitorPlay, Network, History, LayoutGrid, Lightbulb,
   MessageSquareQuote, IndianRupee, Award, Trophy, FileClock, BookOpen, LineChart,
-  UserRound, Shapes, Globe2, Share2, UploadCloud, Gauge, SearchCheck, FlaskConical, Podcast, PlugZap, Blocks,
+  UserRound, Search, Shapes, Globe2, Share2, UploadCloud, Gauge, SearchCheck, FlaskConical, Podcast, PlugZap, Blocks,
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
@@ -74,6 +74,12 @@ export const NAV: NavItem[] = [
   { href: '/audience', label: 'Audience', key: 'nav.audience', icon: Users, also: ['authors', 'communities'] },
   { href: '/content', label: 'Top content', key: 'nav.content', icon: Star, also: ['best posts', 'quality'] },
   { href: '/insights/owned', label: 'Owned vs earned', key: 'nav.owned', icon: BarChart3, also: ['share', 'brand posts'] },
+
+  { section: 'Google Search', key: 'nav.searchSection' },
+  { href: '/search', label: 'Search demand', key: 'nav.searchDemand', icon: Search, also: ['google search console', 'gsc', 'seo', 'branded', 'organic', 'intent'] },
+  { href: '/search/queries', label: 'Search queries', key: 'nav.searchQueries', icon: SearchCheck, also: ['keywords', 'ranking', 'position', 'ctr', 'rising'] },
+  { href: '/search/pages', label: 'Landing pages', key: 'nav.searchPages', icon: FileText, also: ['page', 'seo', 'website'] },
+  { href: '/search/impact', label: 'PR impact on search', key: 'nav.searchImpact', icon: LineChart, also: ['campaign', 'lift', 'correlation'] },
 
   { section: 'Analyze', key: 'nav.analyze', collapsed: true },
   { href: '/insights', label: 'Chart library', key: 'nav.chartLibrary', icon: LayoutGrid, also: ['charts', 'galaxy', 'map', 'emotions', 'flow'] },

@@ -249,6 +249,33 @@ export const MIGRATIONS: Migration[] = [
     PRIMARY KEY (day, endpoint, project_id, window_id)
   )`,
   ] },
+  { version: 5, name: 'Google Search Console', statements: [
+  `CREATE TABLE IF NOT EXISTS search_properties (
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, property TEXT NOT NULL UNIQUE, account TEXT NOT NULL, active BOOLEAN NOT NULL DEFAULT true,
+    brand_terms JSONB NOT NULL DEFAULT '[]'::jsonb, people_terms JSONB NOT NULL DEFAULT '[]'::jsonb, competitor_terms JSONB NOT NULL DEFAULT '[]'::jsonb,
+    product_terms JSONB NOT NULL DEFAULT '[]'::jsonb, exclude_terms JSONB NOT NULL DEFAULT '[]'::jsonb, days JSONB NOT NULL DEFAULT '{}'::jsonb,
+    first_day DATE, final_day DATE, issue TEXT, read_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS search_days (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, day DATE NOT NULL, dimension TEXT NOT NULL, key TEXT NOT NULL,
+    clicks DOUBLE PRECISION NOT NULL, impressions DOUBLE PRECISION NOT NULL, position DOUBLE PRECISION NOT NULL, PRIMARY KEY (project_id, dimension, day, key)
+  )`,
+  `CREATE TABLE IF NOT EXISTS search_terms (
+    id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, query TEXT NOT NULL,
+    kind TEXT NOT NULL, segment TEXT NOT NULL, intent TEXT NOT NULL, product TEXT
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS search_terms_query ON search_terms (project_id, query)`,
+  `CREATE TABLE IF NOT EXISTS search_term_days (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, day DATE NOT NULL, term_id INTEGER NOT NULL REFERENCES search_terms(id) ON DELETE CASCADE,
+    clicks DOUBLE PRECISION NOT NULL, impressions DOUBLE PRECISION NOT NULL, position DOUBLE PRECISION NOT NULL, PRIMARY KEY (project_id, day, term_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS search_term_days_term ON search_term_days (term_id)`,
+  `CREATE TABLE IF NOT EXISTS search_term_pages (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, day DATE NOT NULL, term_id INTEGER NOT NULL REFERENCES search_terms(id) ON DELETE CASCADE, page TEXT NOT NULL,
+    clicks DOUBLE PRECISION NOT NULL, impressions DOUBLE PRECISION NOT NULL, position DOUBLE PRECISION NOT NULL, PRIMARY KEY (project_id, day, term_id, page)
+  )`,
+  `CREATE INDEX IF NOT EXISTS search_term_pages_term ON search_term_pages (term_id)`,
+  ] },
 ];
 
 const checksum = (statements: string[]) => createHash('sha256').update(statements.join('\n;\n')).digest('hex').slice(0, 16);

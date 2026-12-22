@@ -8,6 +8,7 @@ import {
   analyseProject, analysisStatusKey, collectProject, fullRefreshKey, hydrateConnectorCredentials, pruneOldMentions, withBrandLock,
 } from '@/lib/pipeline';
 import { youtubeTick } from '@/lib/youtube/jobs';
+import { searchTick } from '@/lib/search-console/collect';
 import { QUEUES, beat, closeStaleRuns, getBoss, markRun, openRuns, queueHashtags, queueRefresh, type BrandJob } from '@/lib/queue';
 
 // The worker: takes refresh jobs off the queue and runs them, one brand at a time, so the free news sources
@@ -103,6 +104,8 @@ export function startWorker() {
     await boss.schedule(QUEUES.check, '*/15 * * * *', null, { tz: 'Asia/Kolkata' });
     await boss.work(QUEUES.youtube, { localConcurrency: 1 }, async () => { await hydrateConnectorCredentials(); await youtubeTick(); });
     await boss.schedule(QUEUES.youtube, '*/5 * * * *', null, { tz: 'Asia/Kolkata' });
+    await boss.work(QUEUES.search, { localConcurrency: 1 }, async () => { await searchTick(); });
+    await boss.schedule(QUEUES.search, '*/15 * * * *', null, { tz: 'Asia/Kolkata' });
     // A first check soon after starting catches up after the computer was asleep.
     await boss.send(QUEUES.check, null, { startAfter: 60 });
     await beat();
