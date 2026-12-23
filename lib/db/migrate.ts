@@ -285,6 +285,20 @@ export const MIGRATIONS: Migration[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS campaign_plans_project ON campaign_plans (project_id, created_at)`,
   ] },
+  { version: 7, name: 'brand guides, campaign content and targets', statements: [
+  `ALTER TABLE campaign_plans ADD COLUMN IF NOT EXISTS targets JSONB NOT NULL DEFAULT '{}'::jsonb, ADD COLUMN IF NOT EXISTS learned TEXT NOT NULL DEFAULT ''`,
+  `CREATE TABLE IF NOT EXISTS brand_guides (
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, about TEXT NOT NULL DEFAULT '', audiences TEXT NOT NULL DEFAULT '', products TEXT NOT NULL DEFAULT '',
+    messages TEXT NOT NULL DEFAULT '', visual TEXT NOT NULL DEFAULT '', avoid TEXT NOT NULL DEFAULT '', updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS campaign_content (
+    id SERIAL PRIMARY KEY, plan_id INTEGER NOT NULL REFERENCES campaign_plans(id) ON DELETE CASCADE, channel TEXT NOT NULL, parts JSONB NOT NULL DEFAULT '{}'::jsonb, day DATE,
+    by_ai BOOLEAN NOT NULL DEFAULT false, approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL, approved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS campaign_content_plan ON campaign_content (plan_id, created_at)`,
+  ] },
 ];
 
 const checksum = (statements: string[]) => createHash('sha256').update(statements.join('\n;\n')).digest('hex').slice(0, 16);

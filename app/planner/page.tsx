@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { desc, inArray } from 'drizzle-orm';
 import { Suspense } from 'react';
 import { RelationForm } from '@/app/media/relation-form';
-import { fieldClass } from '@/app/media/relation-styles';
+import { buttonClass } from '@/app/media/relation-styles';
 import { dayName } from '@/app/youtube/parts';
 import { link, Section } from '@/components/insight-kit';
 import { EmptyState, PageHeader } from '@/components/ui';
@@ -17,7 +17,7 @@ import { brandContext } from '@/lib/intelligence-context';
 import { intelligenceScope, type IntelligenceScope } from '@/lib/intelligence-scope';
 import { editorOf } from '@/lib/youtube/access';
 import { startPlan } from './actions';
-import { planState } from './parts';
+import { PlannerTabs, planState } from './parts';
 
 export const metadata = { title: 'Campaign planner' };
 export const dynamic = 'force-dynamic';
@@ -34,17 +34,14 @@ export default async function PlannerPage() {
   const canEdit = Boolean(await editorOf(project.id));
   const hidden = { projectId: project.id, start: scope.start, end: scope.end, market: scope.market ?? '' };
   return <div className="space-y-5">
-    <PageHeader title="Campaign planner" subtitle={`Find what is worth a campaign for ${name}, write a brief with a source for each claim, and see what changed.`} />
+    <PageHeader title="Campaign planner" subtitle={`Find what is worth a campaign for ${name}, create the campaign, write its content, and see what changed.`} />
+    <PlannerTabs here="/planner" projectId={project.id} />
+    {canEdit && <Link href={`/planner/new?rs=1&brand=${project.id}`} className={`inline-block ${buttonClass}`}>Create campaign</Link>}
     <Plans />
+    <h2 className="text-lg font-semibold">Ideas for {name}</h2>
     <Suspense key={JSON.stringify(hidden)} fallback={<div role="status" className="panel px-6 py-14 text-center text-sm text-slate-300">Looking through {name}’s coverage and searches…</div>}>
       <Opportunities project={project} scope={scope} canEdit={canEdit} hidden={hidden} />
     </Suspense>
-    {canEdit && <details className="panel p-4"><summary className="cursor-pointer text-sm font-semibold">Start an empty brief for {name}</summary>
-      <RelationForm action={startPlan} label="Start brief" className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem] [&>button]:w-fit">
-        <Hidden values={hidden} />
-        <label className="grid gap-1 text-xs text-slate-400">Campaign name<input name="name" required maxLength={160} className={fieldClass} /></label>
-        <label className="grid gap-1 text-xs text-slate-400">Goal<select name="goal" className={fieldClass}>{Object.entries(GOALS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      </RelationForm></details>}
   </div>;
 }
 
@@ -73,12 +70,12 @@ async function Opportunities({ project, scope, canEdit, hidden }: { project: Non
   return <>
     <p className="text-xs text-slate-400">{dayName(scope.start)} to {dayName(scope.end)}. {searchDays ? `Google searches: ${dayName(searchDays.start)} to ${dayName(searchDays.end)}.` : connected ? 'Google has no figures for these dates yet.'
       : <>Google searches are not connected for {name}. <Link href={`/search/setup?rs=1&brand=${project.id}`} className={link}>Connect</Link></>} Found by fixed rules, not by AI. The rules cannot tell whether a campaign would work.</p>
-    {!list.length && <EmptyState message={collected ? `Nothing in these dates stands out for ${name}. Try a longer period, or start an empty brief below.` : `No news, posts or comments about ${name} were collected for these dates, so nothing can stand out yet. You can still start an empty brief below.`} />}
+    {!list.length && <EmptyState message={collected ? `Nothing in these dates stands out for ${name}. Try a longer period, or create a campaign of your own.` : `No news, posts or comments about ${name} were collected for these dates, so nothing can stand out yet. You can still create a campaign.`} />}
     {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((goal) => { const group = list.filter((entry) => entry.goal === goal); return group.length > 0 && <Section key={goal} title={GOALS[goal]} note={GROUPS[goal]}>
       <ul className="grid gap-3 lg:grid-cols-2">{group.map((entry) => <li key={entry.key} className="flex flex-col gap-2 rounded-lg border border-white/10 p-3">
         <h3 className="font-medium text-slate-100">{entry.title}</h3><p className="text-sm text-slate-300">{entry.why}</p>
         <ul className="space-y-1 text-xs">{entry.proof.map(({ text, href }) => <li key={href}><Link href={href} className={link}>{text}</Link></li>)}</ul>
-        {canEdit && <RelationForm action={startPlan} label="Start a brief" secondary className="mt-auto space-y-2 pt-1"><Hidden values={{ ...hidden, key: entry.key }} /></RelationForm>}
+        {canEdit && <RelationForm action={startPlan} label="Create campaign from this" secondary className="mt-auto space-y-2 pt-1"><Hidden values={{ ...hidden, key: entry.key }} /></RelationForm>}
       </li>)}</ul></Section>; })}
   </>;
 }

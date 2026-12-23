@@ -1249,9 +1249,41 @@ export const campaignPlans = pgTable('campaign_plans', {
   channels: text('channels').notNull().default(''),
   budget: text('budget').notNull().default(''),
   market: text('market'),
+  /** What the campaign should reach while it runs, by measure. */
+  targets: jsonb('targets').$type<Record<string, number>>().notNull().default({}),
+  learned: text('learned').notNull().default(''),
   startDate: date('start_date'),
   endDate: date('end_date'),
   createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('campaign_plans_project').on(table.projectId, table.createdAt)]);
+
+/** How a brand speaks and looks. Its tone of voice stays in projects.brand_voice, which the rest of the app reads. */
+export const brandGuides = pgTable('brand_guides', {
+  projectId: integer('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+  about: text('about').notNull().default(''),
+  audiences: text('audiences').notNull().default(''),
+  products: text('products').notNull().default(''),
+  messages: text('messages').notNull().default(''),
+  visual: text('visual').notNull().default(''),
+  /** Words and claims never to use, one per line. */
+  avoid: text('avoid').notNull().default(''),
+  updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Copy written for a campaign. Nothing here is published by the app. */
+export const campaignContent = pgTable('campaign_content', {
+  id: serial('id').primaryKey(),
+  planId: integer('plan_id').notNull().references(() => campaignPlans.id, { onDelete: 'cascade' }),
+  channel: text('channel').notNull(),
+  parts: jsonb('parts').$type<Record<string, string>>().notNull().default({}),
+  /** The day it should go out. A plan only: the app publishes nothing. */
+  day: date('day'),
+  byAi: boolean('by_ai').notNull().default(false),
+  approvedBy: integer('approved_by').references(() => users.id, { onDelete: 'set null' }),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('campaign_content_plan').on(table.planId, table.createdAt)]);

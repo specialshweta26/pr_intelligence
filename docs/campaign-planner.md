@@ -1,7 +1,17 @@
 # Campaign planner
 
-`/planner` finds what is worth a campaign for a brand, keeps a brief with a source for each claim, and compares the days before, during and after.
-It works for every brand. A brand with little data gets fewer opportunities and can still start an empty brief.
+`/planner` finds what is worth a campaign for a brand, creates the campaign, writes its content, and compares the days before, during and after.
+It works for every brand. A brand with little data gets fewer opportunities and can still create a campaign of its own.
+
+The app plans, writes and measures. It does not publish posts, send emails, start ads or spend money.
+
+| Page | What it does |
+| --- | --- |
+| `/planner` | Every campaign, and ideas for the chosen brand |
+| `/planner/new` | Creates a campaign: goal, story, dates, budget, content and targets |
+| `/planner/research` | Where news, social posts and the community disagree |
+| `/planner/guide` | The brand guide that copy follows and is checked against |
+| `/planner/<id>` | One campaign: brief, content, results |
 
 ## Opportunities
 
@@ -26,8 +36,23 @@ two posts are added as examples. Comments and messages from people are never cop
 
 End a line with `[1]` to name its source. A line without one is marked “No source: your judgement”.
 
-**Add lines with AI** is optional. It sends the sources, the campaign name and the brand’s tone of voice to the AI provider chosen in Settings. A line
+**Add lines with AI** is optional. It sends the sources, the campaign name, the brand guide and lessons from earlier campaigns to the AI provider chosen in Settings. A line
 is kept only if it names a source and uses no figure that is missing from it. Orders and the budget are never sent. It adds lines and never replaces them.
+
+## Content
+
+A campaign holds up to 60 pieces: posts, ads, emails, landing pages, pitches to journalists, video scripts and briefs for a designer. Each has a day, its
+words and an approval. The app makes no images or videos.
+
+A piece cannot be approved while a part is empty or too long, or while it uses something the brand guide says never to say. A figure that is in no source,
+brief or guide is pointed out, but does not stop an approval. Changing the words takes the approval back.
+
+Writing with AI sends the brief, its sources, the brand guide, lessons and up to two approved pieces for the same channel of the same brand.
+
+## Brand guide
+
+Pasted guidelines are sorted into the empty fields by AI. A line that uses any word the pasted text does not is thrown away, so nothing is invented. The tone of
+voice is the same field as in Settings, so Content Studio uses it too.
 
 ## Before and after
 
@@ -39,3 +64,9 @@ A campaign can last up to 90 days, because the CDP answers for at most 92.
 - **Orders** need the brand’s CDP key, and only its owner and admins see them.
 
 The comparison shows what changed, not what caused it.
+
+## Targets, tests and lessons
+
+A target is compared with the campaign days. A measure without a figure is named as a gap in the data, not as a miss. After the campaign, the target missed
+by the largest share chooses one test for the next campaign from a fixed list in `lib/campaign-results.ts`. Lessons people write are given to the AI for the
+brand’s next campaigns.

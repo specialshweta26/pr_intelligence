@@ -3,7 +3,7 @@ import { brandName } from '@/lib/brand-name';
 import { intelligenceHref, intelligenceScope, type IntelligenceScope } from '@/lib/intelligence-scope';
 import { baselines, getBrandPulse, type IntelligenceContext } from '@/lib/intelligence-query';
 import { rank } from '@/lib/portfolio';
-import { addCompared, findRows, growth, pairs, propertyOf, queryRows, searchLink, windowOf, type Pair, type QueryRow, type Window } from '@/lib/search-console/report';
+import { addCompared, findRows, growth, propertyOf, queryRows, searchLink, windowOf, type QueryRow, type Window } from '@/lib/search-console/report';
 import { themeLabel } from '@/lib/themes';
 
 // Opportunities come from fixed rules over counts, so each can be checked against the records behind it. No AI is involved.
@@ -66,8 +66,8 @@ export function coverageOpportunities(themes: Theme[], { name, compared, evidenc
   return list;
 }
 
-export function searchOpportunities(rows: QueryRow[], window: Window, pages: Pair[], { name, link }: { name: string; link: (more: Record<string, string>) => string }): Opportunity[] {
-  const found = findRows(rows, window, pages);
+export function searchOpportunities(rows: QueryRow[], window: Window, { name, link }: { name: string; link: (more: Record<string, string>) => string }): Opportunity[] {
+  const found = findRows(rows, window);
   const list: Opportunity[] = [];
   const proofOf = (row: QueryRow): Proof => ({ text: `“${row.query}”: ${count(row.now.impressions)} impressions and ${count(row.now.clicks)} clicks in Google${window.compared ? `, ${count(row.before.impressions)} impressions the period before` : ''}${row.now.position === null ? '' : `, average position ${row.now.position.toFixed(1)}`}.`, href: link({ term: String(row.id) }), source: 'Google Search' });
   const add = (key: string, goal: Opportunity['goal'], group: QueryRow[], title: string, why: string, start: Opportunity['start']) => {
@@ -103,9 +103,9 @@ export async function opportunities(context: IntelligenceContext) {
   const collected = pulse.filter(({ section, kind }) => section === 'side' && kind !== 'video').reduce((all, row) => all + Number(row.items), 0);
   const window = property && windowOf(property, scope);
   if (!window) return { list: coverage, collected, searchDays: null, connected: Boolean(property?.readAt) };
-  const [rows, pages] = await Promise.all([queryRows(project.id, window), pairs(project.id, window)]);
+  const rows = await queryRows(project.id, window);
   const days: AgilitasScope = { ...fixed, start: window.start, end: window.end };
-  return { list: [...coverage, ...searchOpportunities(rows, window, pages, { name, link: (more) => searchLink('/search/queries', project.id, days, more) })], collected, searchDays: window, connected: true };
+  return { list: [...coverage, ...searchOpportunities(rows, window, { name, link: (more) => searchLink('/search/queries', project.id, days, more) })], collected, searchDays: window, connected: true };
 }
 
 /** The same brand and market for other days. Only what the planner counts by is kept. */
@@ -152,7 +152,7 @@ export const lines = (value: string, proofs: number): Line[] => value.split('\n'
 export const FIELDS = { audience: 'Who it is for', message: 'What to say', channels: 'Where to say it' } as const;
 export type Field = keyof typeof FIELDS;
 
-const figures = (text: string) => (text.match(/\d[\d,.]*\d|\d/g) ?? []).map((n) => n.replaceAll(',', ''));
+export const figures = (text: string) => (text.match(/\d[\d,.]*\d|\d/g) ?? []).map((n) => n.replaceAll(',', ''));
 /** What the AI wrote, keeping only lines that name a real proof and use no figure that is missing from it. */
 export function parseDraft(answer: string, proof: Pick<Proof, 'text'>[], brand = ''): { fields: Record<Field, string[]>; dropped: number } | null {
   let body: Record<string, unknown>;

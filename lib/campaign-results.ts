@@ -10,9 +10,12 @@ import { themeLabel } from '@/lib/themes';
 
 type Project = Awaited<ReturnType<typeof getProjects>>[number];
 export type Span = NonNullable<ReturnType<typeof resultDays>>;
+/** Measures a campaign can have a target for. */
+export const MEASURES = { news: 'News articles', posts: 'Social posts', net: 'Net sentiment', impressions: 'Branded search impressions', clicks: 'Branded search clicks', orders: 'Orders', customers: 'New customers' } as const;
+export type Measure = keyof typeof MEASURES;
 export type Cell = { value: number | null; href?: string };
 /** One measure over the three spans. `after` is missing until it can be counted; `change` is null when a comparison would mislead. */
-export type ResultRow = { label: string; before: Cell; during: Cell; after: Cell | null; change: string | null; afterChange: string | null; note?: string };
+export type ResultRow = { key?: Measure; label: string; before: Cell; during: Cell; after: Cell | null; change: string | null; afterChange: string | null; note?: string };
 
 const row = (label: string, before: Cell, during: Cell, after: Cell | null, compared = true, note?: string): ResultRow => ({
   label, before, during, after, note, change: compared ? changeOf(during.value, before.value) : null, afterChange: compared && after ? changeOf(after.value, before.value) : null,
@@ -39,9 +42,9 @@ export async function coverageResults(project: Project, market: string | null, f
       make(`Items about ${themeLabel(focus.theme)}`, (reading) => ({ value: reading.theme?.items ?? 0, href: reading.href({ theme: focus.theme! }) })),
       make(`Negative items about ${themeLabel(focus.theme)}`, (reading) => ({ value: reading.theme?.negative ?? 0, href: reading.href({ theme: focus.theme!, sentiment: 'negative' }) })),
     ] : [],
-    make('News articles', side('article')), make('Social posts', side('post')), make('YouTube videos', side('video'), during.compared.video),
+    { ...make('News articles', side('article')), key: 'news' as const }, { ...make('Social posts', side('post')), key: 'posts' as const }, make('YouTube videos', side('video'), during.compared.video),
     ...mayReadAudience ? [make('Instagram comments, tags and messages', side('audience'))] : [],
-    { ...net, change: points(net.during), afterChange: points(net.after) },
+    { ...net, key: 'net' as const, change: points(net.during), afterChange: points(net.after) },
   ];
 }
 
@@ -63,7 +66,7 @@ export async function searchResults(projectId: number, focus: Focus, span: Span,
   const brand = kinds.filter(({ key }) => key === 'brand');
   return [
     ...(focus.terms ?? []).map(({ id, query }, i) => make(`Impressions for “${query}”`, terms[i], 'impressions', { term: String(id) })),
-    make('Branded search impressions', brand, 'impressions', { kind: 'brand' }), make('Branded search clicks', brand, 'clicks', { kind: 'brand' }),
+    { ...make('Branded search impressions', brand, 'impressions', { kind: 'brand' }), key: 'impressions' as const }, { ...make('Branded search clicks', brand, 'clicks', { kind: 'brand' }), key: 'clicks' as const },
   ];
 }
 
@@ -79,9 +82,30 @@ export async function orderResults(projectId: number, span: Span, today: string)
       const cell = (data: typeof before, days: Days): Cell => ({ value: Math.round(data.totals[key]), href: `/attribution?rs=1&brand=${projectId}&period=custom&start=${days.start}&end=${days.end}` });
       return row(label, cell(before, span.before), cell(during, span.during), after && cell(after, span.after!));
     };
-    return { currency: during.currency, rows: [make('Orders', 'orders'), make('New customers', 'newCustomers'), make(`Order value (${during.currency})`, 'revenue')] };
+    return { currency: during.currency, rows: [{ ...make('Orders', 'orders'), key: 'orders' as const }, { ...make('New customers', 'newCustomers'), key: 'customers' as const }, make(`Order value (${during.currency})`, 'revenue')] };
   } catch (error) {
     if (error instanceof AttributionError) return { issue: error.message };
     throw error;
   }
+}
+
+/** How the campaign did against its own targets, or null for a measure without one or without a figure. */
+export function against(row: ResultRow, targets: Record<string, number>) {
+  const target = row.key ? targets[row.key] : undefined;
+  return target === undefined ? null : { target, met: row.during.value === null ? null : row.during.value >= target };
+}
+
+const TESTS: Record<Measure, string> = {
+  news: 'Send the same story to two groups of journalists, with one different first line. Keep the line that gets more replies.',
+  posts: 'Post the same message in two formats, such as a reel and a carousel, on similar days. Keep the format people share more.',
+  net: 'Answer the most common complaint first in half of your posts. Compare the comments under both halves.',
+  impressions: 'Name the brand and product in the first line of half of your posts. See whether branded searches rise on those days.',
+  clicks: 'Rewrite the title and description of one page Google shows most. Compare its click rate over two equal periods.',
+  orders: 'Send half of the traffic to a page made for this campaign, and half to the usual product page. Compare the orders.',
+  customers: 'Offer first-time buyers one clear reason to try, on one channel only. Compare new customers with the other channels.',
+};
+/** One test for the next campaign: the measure furthest below its target, as a share of it. A fixed rule, not a forecast. */
+export function nextTest(rows: ResultRow[], targets: Record<string, number>) {
+  const missed = rows.flatMap((row) => { const result = against(row, targets); return row.key && result?.met === false && result.target > 0 ? [{ key: row.key, gap: (result.target - row.during.value!) / result.target }] : []; }).toSorted((a, b) => b.gap - a.gap)[0];
+  return missed ? { measure: MEASURES[missed.key], test: TESTS[missed.key] } : null;
 }

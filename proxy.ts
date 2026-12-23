@@ -27,7 +27,7 @@ export function proxy(req: NextRequest) {
     const scopedInstagram = ['/api/insights/instagram', '/api/insights/instagram/audience', '/insights/instagram'].includes(pathname)
       && req.method === 'POST' && req.nextUrl.searchParams.has('rs');
     // A server action renders its page again, so that render needs the period the page was showing.
-    const scopedAction = ['/media/outlets', '/timeline', '/intelligence/evidence', '/planner'].includes(pathname) && req.method === 'POST';
+    const scopedAction = ['/media/outlets', '/timeline', '/intelligence/evidence', '/planner', '/planner/guide'].includes(pathname) && req.method === 'POST';
     if (scopedAction || scopedGraph || scopedReport || scopedInstagram || (agilitasPage(pathname) && (req.method === 'GET' || req.method === 'HEAD'))) {
       const saved = req.cookies.get(agilitasScopeCookie)?.value;
       const incoming = req.nextUrl.searchParams;

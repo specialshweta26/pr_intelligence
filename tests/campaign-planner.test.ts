@@ -37,11 +37,11 @@ const search = (id: number, query: string, kind: QueryRow['kind'], now: number, 
 test('searches about something else are not offered as demand for the brand', () => {
   const rows = [search(1, 'acme88', 'other', 9000, 20), search(2, 'acme shoes', 'brand', 5000, 2000), search(3, 'acme cap', 'brand', 800, 780),
     search(4, 'cricket shoes', 'other', 700, 690, { product: 'Cricket shoes', now: { clicks: 1, impressions: 700, position: 18 } }), search(5, 'cover drive', 'other', 900, 880, { now: { clicks: 1, impressions: 900, position: 18 } })];
-  const list = searchOpportunities(rows, window, [], { name: 'Acme', link: (more) => `/search?${new URLSearchParams(more)}` });
+  const list = searchOpportunities(rows, window, { name: 'Acme', link: (more) => `/search?${new URLSearchParams(more)}` });
   assert.deepEqual(list.find(({ key }) => key === 'search:rising')!.focus.terms, [{ id: 2, query: 'acme shoes' }]);
   assert.deepEqual(list.find(({ key }) => key === 'search:gap')!.focus.terms, [{ id: 4, query: 'cricket shoes' }]);
   assert.match(list.find(({ key }) => key === 'search:rising')!.proof[0].text, /5,000 impressions and 500 clicks in Google, 2,000 impressions the period before/);
-  assert.ok(!searchOpportunities(rows, { ...window, compared: false }, [], { name: 'Acme', link: () => '/' }).some(({ key }) => key === 'search:rising'), 'no growth without an earlier period');
+  assert.ok(!searchOpportunities(rows, { ...window, compared: false }, { name: 'Acme', link: () => '/' }).some(({ key }) => key === 'search:rising'), 'no growth without an earlier period');
 });
 
 test('before, during and after have one length, and only days that are over count', () => {

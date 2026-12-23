@@ -11,18 +11,21 @@ import { PageHeader } from '@/components/ui';
 import { aiProvider } from '@/lib/ai-provider';
 import { agilitasParams } from '@/lib/agilitas-scope';
 import { getAgilitasScope } from '@/lib/agilitas-scope-server';
+import { guideOf } from '@/lib/brand-guide';
 import { brandName } from '@/lib/brand-name';
 import { FIELDS, fixedScope, GOALS, lines, resultDays, type Field, type Goal } from '@/lib/campaign-planner';
-import { coverageResults, orderResults, searchResults, type Cell, type ResultRow, type Span } from '@/lib/campaign-results';
+import { sourcesOf } from '@/lib/campaign-content';
+import { against, coverageResults, MEASURES, nextTest, orderResults, searchResults, type Cell, type ResultRow, type Span } from '@/lib/campaign-results';
 import { aiStatus } from '@/lib/claude';
 import { getProjects } from '@/lib/data';
 import { getDb } from '@/lib/db';
-import { campaignPlans } from '@/lib/db/schema';
+import { campaignContent, campaignPlans } from '@/lib/db/schema';
 import { intelligenceScope } from '@/lib/intelligence-scope';
 import { searchLink } from '@/lib/search-console/report';
 import { editorOf } from '@/lib/youtube/access';
-import { deletePlan, draftPlan, savePlan } from '../actions';
-import { planState } from '../parts';
+import { deletePlan, draftPlan, saveLesson, savePlan } from '../actions';
+import { ContentPlan } from '../content';
+import { planState, TargetFields } from '../parts';
 
 export const metadata = { title: 'Campaign' };
 export const dynamic = 'force-dynamic';
@@ -40,7 +43,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   // Choosing another brand in the bar leaves this brand's campaign.
   if (scope?.brand && scope.brand !== project.id) redirect(`/planner?${agilitasParams(scope)}`);
   const name = brandName(project.name);
-  const [canEdit, ai, provider] = await Promise.all([editorOf(project.id).then(Boolean), aiStatus(), aiProvider()]);
+  const [canEdit, ai, provider, guide, pieces] = await Promise.all([editorOf(project.id).then(Boolean), aiStatus(), aiProvider(), guideOf(project), getDb().then((db) => db.select().from(campaignContent).where(eq(campaignContent.planId, plan.id)))]);
   const today = intelligenceScope({ period: 'today' }).end;
   const ids = { projectId: project.id, id: plan.id };
   const fields = Object.keys(FIELDS) as Field[];
@@ -50,7 +53,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
 
   return <div className="space-y-5">
     <PageHeader title={plan.name} subtitle={`${name} · ${GOALS[plan.goal as Goal]} · ${dates} · ${planState(plan, today)}`} />
-    <Link href={`/planner?rs=1&brand=${project.id}`} className={`text-sm ${link}`}>All campaigns and opportunities</Link>
+    <Link href={`/planner?rs=1&brand=${project.id}`} className={`text-sm ${link}`}>All campaigns</Link>
     <Section title="Brief" note={plan.reason || undefined} action={<CopyButton text={copy} />}>
       <div className="grid gap-5 lg:grid-cols-3">{fields.map((field) => { const written = lines(plan[field], plan.proof.length); return <div key={field}><h3 className="text-sm font-medium text-slate-200">{FIELDS[field]}</h3>
         {written.length ? <ul className="mt-2 space-y-2 text-sm text-slate-300">{written.map(({ text, proof }, i) => <li key={i}>{text} {proof.length ? proof.map((n) => <a key={n} href={`#source-${n}`} aria-label={`Source ${n}`} className={`mr-1 text-xs ${link}`}>[{n}]</a>)
@@ -61,7 +64,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           {href.startsWith('/') ? <Link href={href} className={link}>{text}</Link> : <a href={href} target="_blank" rel="noreferrer" className={link}>{text}</a>}</li>)}</ol></>}
     </Section>
 
-    {canEdit && <details className="panel p-4" open={!plan.startDate}><summary className="cursor-pointer text-sm font-semibold">Edit the brief and dates</summary>
+    {canEdit && <details className="panel p-4" open={!plan.startDate}><summary className="cursor-pointer text-sm font-semibold">Edit the brief, dates and targets</summary>
       <RelationForm action={savePlan} label="Save" className="mt-3 grid gap-3 sm:grid-cols-4 [&>button]:w-fit">
         <Fragment key={plan.updatedAt.toISOString()}>
         <HiddenFields fields={ids} />
@@ -71,16 +74,19 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
         <label className="grid gap-1 text-xs text-slate-400">First day<input type="date" name="startDate" defaultValue={plan.startDate ?? ''} className={fieldClass} /></label>
         <label className="grid gap-1 text-xs text-slate-400">Last day<input type="date" name="endDate" defaultValue={plan.endDate ?? ''} className={fieldClass} /></label>
         <label className="grid gap-1 text-xs text-slate-400 sm:col-span-2">Budget and limits (only the owner and admins see it)<input name="budget" maxLength={300} defaultValue={plan.budget} className={fieldClass} /></label>
+        <div className="sm:col-span-4"><TargetFields targets={plan.targets} /></div>
         <p className="text-xs text-slate-500 sm:col-span-4">One point per line. End a line with its source, such as [1]. Lines without one are marked as your judgement.</p>
         </Fragment>
       </RelationForm>
       <div className="mt-4 flex flex-wrap items-start gap-x-8 gap-y-4 border-t border-white/10 pt-4">
         {plan.proof.length > 0 && (ai.ready ? <div><RelationForm action={draftPlan} label="Add lines with AI" secondary className="space-y-2"><HiddenFields fields={ids} /></RelationForm>
-          <p className="mt-1 max-w-md text-xs text-slate-500">Sends the sources above, the campaign name and the brand’s tone of voice to {AI_NAMES[provider] ?? provider}. Save your changes first.</p></div>
+          <p className="mt-1 max-w-md text-xs text-slate-500">Sends the sources above, the campaign name, the brand guide and earlier lessons to {AI_NAMES[provider] ?? provider}. Save your changes first.</p></div>
           : <p className="max-w-md text-xs text-slate-500">AI drafting is off: {ai.hasKey ? 'the AI spending limit is reached.' : 'no AI key is set.'} The brief works without it. <Link href="/settings" className={link}>Settings</Link></p>)}
         <details className="text-xs"><summary className="cursor-pointer text-slate-400">Delete this campaign</summary><RelationForm action={deletePlan} label="Delete for good" secondary className="mt-2 space-y-2"><HiddenFields fields={ids} /></RelationForm></details>
       </div>
     </details>}
+
+    <ContentPlan pieces={pieces} ids={ids} canEdit={canEdit} aiReady={ai.ready} rules={{ avoid: guide.avoid, sources: sourcesOf(plan, guide), names: [name] }} />
 
     <Suspense fallback={<div role="status" className="panel px-6 py-10 text-center text-sm text-slate-300">Counting before and after…</div>}><Results plan={plan} project={project} today={today} canEdit={canEdit} /></Suspense>
   </div>;
@@ -94,26 +100,45 @@ async function Results({ plan, project, today, canEdit }: { plan: Plan; project:
   const [coverage, search] = await Promise.all([coverageResults(project, plan.market, plan.focus, span, canEdit), searchResults(project.id, plan.focus, span, linkOf)]);
   const range = ({ start, end }: { start: string; end: string }) => start === end ? dayName(start) : `${dayName(start)} to ${dayName(end)}`;
   return <Section title="Before and after" note={`${span.length} ${span.length === 1 ? 'day' : 'days'} each. Before: ${range(span.before)}. During: ${range(span.during)}${span.running ? ', so far' : ''}. After: ${span.after ? range(span.after) : span.running ? 'once the campaign has ended' : `ready on ${dayName(span.afterFrom)}`}.`}>
-    <Table title="News, social and community" rows={coverage} span={span} />
-    {search ? <Table title="Google searches" rows={search} span={span} /> : <p className="mt-5 text-sm text-slate-400">Google searches are not connected for {brandName(project.name)}. <Link href={`/search/setup?rs=1&brand=${project.id}`} className={link}>Connect</Link></p>}
-    {canEdit && <Suspense fallback={<p role="status" className="mt-5 text-sm text-slate-400">Reading orders. A long period can take a few minutes.</p>}><Orders project={project} span={span} today={today} /></Suspense>}
+    <Table title="News, social and community" rows={coverage} span={span} targets={plan.targets} />
+    {search ? <Table title="Google searches" rows={search} span={span} targets={plan.targets} /> : <p className="mt-5 text-sm text-slate-400">Google searches are not connected for {brandName(project.name)}. <Link href={`/search/setup?rs=1&brand=${project.id}`} className={link}>Connect</Link></p>}
+    {canEdit ? <Suspense fallback={<p role="status" className="mt-5 text-sm text-slate-400">Reading orders. A long period can take a few minutes.</p>}><Orders project={project} span={span} today={today} plan={plan} rows={[...coverage, ...search ?? []]} /></Suspense>
+      : <Next plan={plan} span={span} rows={[...coverage, ...search ?? []]} />}
     <p className="mt-5 text-xs text-slate-500">This shows what changed, not what caused it. Offers, seasons, matches, ads and news can move the same figures. When both figures are under 5 the change is called too few, because small numbers jump by chance.</p>
+    {canEdit ? <RelationForm action={saveLesson} label="Save lesson" secondary className="mt-5 space-y-2 border-t border-white/10 pt-4"><HiddenFields fields={{ projectId: project.id, id: plan.id }} /><label className="grid gap-1 text-sm text-slate-200">What we learned<span className="text-xs text-slate-400">Used when the AI helps with this brand’s next campaigns.</span><textarea name="learned" rows={3} maxLength={1500} defaultValue={plan.learned} className={fieldClass} /></label></RelationForm>
+      : plan.learned && <p className="mt-5 whitespace-pre-line text-sm text-slate-300"><span className="text-slate-400">What we learned:</span> {plan.learned}</p>}
   </Section>;
 }
 
-async function Orders({ project, span, today }: { project: Project; span: Span; today: string }) {
+async function Orders({ project, span, today, plan, rows }: { project: Project; span: Span; today: string; plan: Plan; rows: ResultRow[] }) {
   const orders = await orderResults(project.id, span, today);
-  if (!orders) return <p className="mt-5 text-sm text-slate-400">Orders are not connected for {brandName(project.name)}. <Link href={`/attribution/setup?rs=1&brand=${project.id}`} className={link}>Connect</Link></p>;
-  return 'issue' in orders ? <p role="status" className="mt-5 text-sm text-amber-200">Orders could not be read. {orders.issue}</p> : <Table title="Orders" rows={orders.rows} span={span} />;
+  const read = orders && 'rows' in orders ? orders.rows : [];
+  return <>{!orders ? <p className="mt-5 text-sm text-slate-400">Orders are not connected for {brandName(project.name)}. <Link href={`/attribution/setup?rs=1&brand=${project.id}`} className={link}>Connect</Link></p>
+    : 'issue' in orders ? <p role="status" className="mt-5 text-sm text-amber-200">Orders could not be read. {orders.issue}</p> : <Table title="Orders" rows={orders.rows} span={span} targets={plan.targets} />}
+    <Next plan={plan} span={span} rows={[...rows, ...read]} /></>;
 }
 
-function Table({ title, rows, span }: { title: string; rows: ResultRow[]; span: Span }) {
+/** Targets met, targets nobody can check yet, and one test for the next campaign. */
+function Next({ plan, span, rows }: { plan: Plan; span: Span; rows: ResultRow[] }) {
+  const wanted = Object.keys(plan.targets) as (keyof typeof MEASURES)[];
+  if (!wanted.length) return <p className="mt-5 text-sm text-slate-400">No targets set. Add them in the brief to see whether the campaign reached them.</p>;
+  const results = wanted.map((key) => { const row = rows.find((entry) => entry.key === key); return { key, met: row ? against(row, plan.targets)?.met ?? null : null }; });
+  const unknown = results.filter(({ met }) => met === null);
+  const next = span.running ? null : nextTest(rows, plan.targets);
+  return <div className="mt-5 rounded-lg border border-white/10 p-3 text-sm text-slate-300"><p className="font-medium text-slate-100">{results.filter(({ met }) => met).length} of {wanted.length} targets reached{span.running ? ' so far' : ''}</p>
+    {unknown.length > 0 && <p className="mt-1 text-amber-200">Gap in the data: no figure yet for {unknown.map(({ key }) => MEASURES[key].toLowerCase()).join(', ')}.</p>}
+    {next && <p className="mt-2"><span className="text-slate-400">One test for the next campaign, for {next.measure.toLowerCase()}:</span> {next.test} <span className="text-xs text-slate-500">Chosen by a fixed rule from the target missed by most.</span></p>}</div>;
+}
+
+function Table({ title, rows, span, targets }: { title: string; rows: ResultRow[]; span: Span; targets: Record<string, number> }) {
+  const aimed = rows.some((row) => against(row, targets));
+  const goal = (row: ResultRow) => { const result = against(row, targets); return result ? <>{fmt(result.target)} <span className={result.met ? 'text-emerald-300' : 'text-slate-400'}>{result.met === null ? '' : result.met ? 'reached' : span.running ? 'not yet' : 'missed'}</span></> : '—'; };
   const value = (cell: Cell | null) => cell?.value == null ? <span className="text-slate-500">—</span> : cell.href && cell.value !== 0 ? <Link href={cell.href} className="tabular-nums text-slate-100 underline decoration-sky-400/40 underline-offset-4 hover:text-sky-300">{fmt(cell.value)}</Link> : <span className="tabular-nums">{fmt(cell.value)}</span>;
   const notes = [...Map.groupBy(rows.filter(({ note }) => note), ({ note }) => note!)].map(([note, group]) => `${group.length > 2 ? ['All rows', rows.filter((row) => !group.includes(row)).map(({ label }) => label).join(', ')].filter(Boolean).join(' except ') : group.map(({ label }) => label).join(', ')}: ${note}`);
   return <div className="mt-5 overflow-x-auto first:mt-0"><table className="w-full min-w-[480px] text-sm"><caption className="mb-1 text-left text-sm font-medium text-slate-200">{title}</caption>
-    <thead className="border-b border-white/10 text-xs text-slate-400"><tr><th scope="col" className="w-2/5 py-2 text-left font-medium">Measure</th>{['Before', 'During', 'Change', ...span.after ? ['After', 'Change'] : []].map((label, i) => <th key={i} scope="col" className="px-2 text-right font-medium">{label}</th>)}</tr></thead>
+    <thead className="border-b border-white/10 text-xs text-slate-400"><tr><th scope="col" className="w-2/5 py-2 text-left font-medium">Measure</th>{['Before', 'During', ...aimed ? ['Target'] : [], 'Change', ...span.after ? ['After', 'Change'] : []].map((label, i) => <th key={i} scope="col" className="px-2 text-right font-medium">{label}</th>)}</tr></thead>
     <tbody className="divide-y divide-white/5">{rows.map((row) => <tr key={row.label}><th scope="row" className="py-1.5 text-left font-normal text-slate-300">{row.label}</th>
-      <td className="px-2 text-right">{value(row.before)}</td><td className="px-2 text-right">{value(row.during)}</td><td className="whitespace-nowrap px-2 text-right tabular-nums text-slate-300">{row.change ?? '—'}</td>
+      <td className="px-2 text-right">{value(row.before)}</td><td className="px-2 text-right">{value(row.during)}</td>{aimed && <td className="whitespace-nowrap px-2 text-right tabular-nums text-slate-300">{goal(row)}</td>}<td className="whitespace-nowrap px-2 text-right tabular-nums text-slate-300">{row.change ?? '—'}</td>
       {span.after && <><td className="px-2 text-right">{value(row.after)}</td><td className="whitespace-nowrap px-2 text-right tabular-nums text-slate-300">{row.afterChange ?? '—'}</td></>}</tr>)}</tbody></table>
     {notes.map((note) => <p key={note} className="mt-1.5 text-xs text-amber-200/80">{note}</p>)}</div>;
 }
