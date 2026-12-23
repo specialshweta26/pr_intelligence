@@ -64,6 +64,8 @@ test('products that may not be promoted are left out with a reason before anythi
   const { ready, out } = rankProducts(sampleProducts(now), SAMPLE_RULES, now);
   assert.deepEqual(ready.map(({ product }) => product.article), ['SAMPLE-A', 'SAMPLE-C', 'SAMPLE-D']);
   assert.deepEqual([ready[0].available, ready[0].cover, ready[0].excess], [1000, 10, 400]);
+  const alone = rankProducts(sampleProducts(now).filter(({ article }) => article === 'SAMPLE-A').map((product) => ({ ...product, talk: { now: 90, before: null } })), SAMPLE_RULES, now).ready[0];
+  assert.ok(!alone.reasons.some((reason) => /talk/.test(reason)), 'without earlier days nothing is called a rise');
   const why = Object.fromEntries(out.map(({ product, excluded }) => [product.article, excluded.join(' ')]));
   assert.match(why['SAMPLE-B'], /Core sizes/);
   assert.match(why['SAMPLE-E'], /under the 30% floor/);

@@ -151,7 +151,7 @@ export function evidenceOf(checked: Checked, head: Started['head'], currency = '
     if (offer.excess) add(`${offer.excess.toLocaleString('en-IN')} units more than needed`, 'Last 4 weeks');
     add(`Price ${rupees(offer.product.price, currency)}; at ${head.brief.discountPct}% off the customer pays ${rupees(offer.unit.pays, currency)}`, 'Now');
     if (offer.unit.contribution !== null) add(`Each unit leaves ${rupees(offer.unit.contribution, currency)} after tax, goods, delivery and payment (${offer.unit.marginPct!.toFixed(1)}%)`, 'Now');
-    if (offer.product.talk) add(`${offer.product.talk.now} mentions of the product, ${offer.product.talk.before} in the 28 days before`, 'Last 28 days', simulated ? source : 'Collected posts and articles');
+    if (offer.product.talk) add(`${offer.product.talk.now} mentions of the product${offer.product.talk.before === null ? '' : `, ${offer.product.talk.before} in the 28 days before`}`, 'Last 28 days', simulated ? source : 'Collected posts and articles');
   }
   if (audience) add(`${audience.eligible.toLocaleString('en-IN')} of ${audience.total.toLocaleString('en-IN')} people may get it; ${audience.holdout.toLocaleString('en-IN')} are held back`, 'Now');
   return list.map((entry, i) => ({ id: `E${i + 1}`, simulated, ...entry }));

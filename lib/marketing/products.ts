@@ -1,5 +1,7 @@
 import { availableToPromise, breakEven, excessUnits, largestDiscount, rupees, unitContribution, weeksOfCover, type UnitCosts } from './metrics';
 
+/** Mentions of the product in the last 28 days and the 28 before. `before` is null when those days were not collected, so nothing can be compared. */
+export type Talk = { now: number; before: number | null; by?: { kind: string; platform: string; count: number }[] };
 export type Sizes = 'full' | 'gaps' | 'none';
 /** A product as the stock and sales system describes it. Null means the source does not say. */
 export type Product = {
@@ -8,8 +10,7 @@ export type Product = {
   /** Stock left after everything the source takes off. The parts are kept when the source gives them. */
   onHand: number | null; reserved: number | null; blocked: number | null;
   weekly: number | null; sizes: Sizes | null; restricted: boolean; returnPct: number | null;
-  /** Mentions of the product in the last 28 days and the 28 before. */
-  talk?: { now: number; before: number };
+  talk?: Talk;
   asOf: string; notes?: string[];
 };
 export type Rules = { targetWeeks: number; marginFloor: number; safety: number; variable: number | null; taxPct: number | null; staleHours: number };
@@ -17,7 +18,7 @@ export const DEFAULT_RULES: Rules = { targetWeeks: 6, marginFloor: 30, safety: 5
 
 export const costsOf = (product: Product, rules: Rules): UnitCosts => ({ price: product.price, cost: product.cost, variable: rules.variable, taxPct: rules.taxPct });
 export const isStale = (asOf: string, staleHours: number, now: Date) => !(Date.parse(asOf) > now.getTime() - staleHours * 3_600_000);
-const rising = (talk: Product['talk']) => Boolean(talk && talk.now >= 10 && talk.now >= talk.before * 1.5);
+const rising = (talk: Product['talk']) => Boolean(talk && talk.before !== null && talk.now >= 10 && talk.now >= talk.before * 1.5);
 
 /** Whether a product may be promoted, why or why not, and the figures behind it. Rules that exclude come before any ranking. */
 export function screen(product: Product, rules: Rules, now: Date) {
@@ -44,15 +45,15 @@ export function screen(product: Product, rules: Rules, now: Date) {
   const reasons: string[] = [];
   if (excess) reasons.push(`${excess.toLocaleString('en-IN')} units more than ${rules.targetWeeks} weeks of sales need.`);
   if (rising(product.talk)) reasons.push(`People talk about it more: ${product.talk!.now} mentions in 28 days, ${product.talk!.before} in the 28 before.`);
-  if (!excluded.length && !reasons.length) excluded.push(`It sells at a healthy speed (${cover === null ? 'cover unknown' : `${cover.toFixed(1)} weeks of stock`}) and talk about it is not rising, so a campaign would add little.`);
+  if (!excluded.length && !reasons.length) excluded.push(`It sells at a healthy speed (${cover === null ? 'cover unknown' : `${cover.toFixed(1)} weeks of stock`})${product.talk?.before === null ? '' : ' and talk about it is not rising'}, so a campaign would add little.`);
   return { product, available, cover, excess, full, maxDiscount, excluded, unknown, reasons,
-    /** Used only to order the list: money tied up in extra stock, then talk. */
-    weight: (excess ?? 0) * (full.contribution ?? 0) + (rising(product.talk) ? 1 : 0) };
+    /** Used only to order the list: the extra stock at full price. */
+    weight: (excess ?? 0) * product.price };
 }
 export type Screened = ReturnType<typeof screen>;
 export function rankProducts(products: Product[], rules: Rules, now: Date) {
   const all = products.map((product) => screen(product, rules, now));
-  return { ready: all.filter(({ excluded }) => !excluded.length).toSorted((a, b) => b.weight - a.weight || (b.excess ?? 0) - (a.excess ?? 0)), out: all.filter(({ excluded }) => excluded.length) };
+  return { ready: all.filter(({ excluded }) => !excluded.length).toSorted((a, b) => b.weight - a.weight || (b.product.talk?.now ?? 0) - (a.product.talk?.now ?? 0)), out: all.filter(({ excluded }) => excluded.length) };
 }
 
 export type Issue = { blocks: boolean; text: string };

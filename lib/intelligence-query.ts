@@ -255,6 +255,18 @@ export async function getBrandPulse(context: IntelligenceContext) {
   return result.rows as BrandPulseRow[];
 }
 
+/** How many items hold each phrase, by type and platform. It searches the same text as `q` does, so a count equals the items behind its link. */
+export async function namedCounts(context: IntelligenceContext, names: string[]): Promise<{ name: string; kind: string; platform: string; now: number; before: number }[]> {
+  const { scope } = context;
+  const result = await (await getDb()).execute(sql`${collection(context)},
+    texts as materialized (select kind, platform, ${between(scope.from, scope.to)} as in_period, lower(concat_ws(' ', title, body, author, topics::text)) as words
+      from scoped where ${between(scope.previousFrom, scope.to)})
+    select names.name, kind, platform, count(*) filter (where in_period)::int as now, count(*) filter (where not in_period)::int as before
+    from (select distinct value as name from jsonb_array_elements_text(${JSON.stringify(names)}::jsonb)) names join texts on strpos(words, lower(names.name)) > 0
+    group by 1, 2, 3`);
+  return result.rows as { name: string; kind: string; platform: string; now: number; before: number }[];
+}
+
 /**
  * Whether the comparison period was collected, so growth means something. `video` is separate because YouTube is searched
  * day by day: until the earlier days are done, a rise only shows that they are missing.

@@ -1,8 +1,8 @@
-import { sql } from 'drizzle-orm';
 import { readCdp } from '@/lib/attribution';
 import { matchBrand } from '@/lib/brand-name';
 import { decryptConnectorSecret, encryptConnectorSecret } from '@/lib/connector-credentials';
-import { getDb, getMeta, setMeta } from '@/lib/db';
+import { getMeta, setMeta } from '@/lib/db';
+import { talkOf } from './demand';
 import type { Product } from './products';
 import { sampleProducts } from './sample';
 
@@ -112,17 +112,6 @@ export function toProducts(brands: string[], { stock, sales, asOf }: { stock: Ro
   }) };
 }
 
-/** Mentions of each product by its full name, in the last 28 days and the 28 before. Short names match too much, so they are skipped. */
-async function talkOf(projectId: number, products: Product[]): Promise<Map<string, { now: number; before: number }>> {
-  const named = products.filter(({ name }) => name.length >= 8 && /\s/.test(name)).slice(0, 60);
-  if (!named.length) return new Map();
-  const result = await (await getDb()).execute(sql`WITH texts AS MATERIALIZED (SELECT lower(coalesce(title, '') || ' ' || content) AS body, published_at >= now() - interval '28 days' AS recent
-      FROM mentions WHERE project_id = ${projectId} AND published_at >= now() - interval '56 days')
-    SELECT n.name, count(*) FILTER (WHERE t.recent) AS now, count(*) FILTER (WHERE NOT t.recent) AS before FROM jsonb_array_elements_text(${JSON.stringify(named.map(({ name }) => name))}::jsonb) AS n(name)
-    JOIN texts t ON position(lower(n.name) IN t.body) > 0 GROUP BY n.name`);
-  return new Map((result.rows as { name: string; now: number; before: number }[]).map(({ name, now, before }) => [name, { now: Number(now), before: Number(before) }]));
-}
-
 const day = (date: Date) => new Date(date.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const MOST = 3000;
 /** Read one brand's products and keep them. */
@@ -162,17 +151,17 @@ export async function readStock(projectId: number, now = new Date(), send: typeo
   }
   const { products, dropped } = toProducts(brands, { stock, sales, asOf });
   if (!products.length) throw new SourceError(`Sales & Stock has no products under ${brands.join(', ')}. Check the name.`);
-  const talk = await talkOf(projectId, products);
-  const read: Read = { products: products.map((product) => ({ ...product, talk: talk.get(product.name) })), asOf, readAt: now.toISOString(), window: `${from} to ${to}` };
+  const read: Read = { products, asOf, readAt: now.toISOString(), window: `${from} to ${to}` };
   await setMeta(snapshot(projectId), read);
   return { count: products.length, dropped, asOf, cut: total > stock.length };
 }
 
-/** The products a campaign may choose from: made up, or as last read from Sales & Stock. */
+/** The products a campaign may choose from: made up, or as last read from Sales & Stock, with today's count of mentions. */
 export async function productsFor(projectId: number, mode: 'sample' | 'live', now: Date): Promise<{ products: Product[]; asOf: string | null; readAt: string | null }> {
   if (mode === 'sample') { const products = sampleProducts(now); return { products, asOf: products[0].asOf, readAt: null }; }
   const read = await getMeta<Read>(snapshot(projectId));
-  return { products: read?.products ?? [], asOf: read?.asOf ?? null, readAt: read?.readAt ?? null };
+  const talk = await talkOf(projectId, read?.products.map(({ name }) => name) ?? [], now);
+  return { products: read?.products.map((product) => ({ ...product, talk: talk.get(product.name) })) ?? [], asOf: read?.asOf ?? null, readAt: read?.readAt ?? null };
 }
 
 type Reach = { yes: number; notAsked: number; no: number; noContact: number };
