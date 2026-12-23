@@ -1,3 +1,4 @@
+import { lowText, type AdStock } from '@/lib/ad-stock';
 import type { Attribution, Group } from '@/lib/attribution';
 import { availableToPromise } from '@/lib/marketing/metrics';
 import { isStale, type Product } from '@/lib/marketing/products';
@@ -62,9 +63,10 @@ export type Facts = {
   due: { id: number; name: string; start: string; status: string }[];
   styles: Style[] | null; targetWeeks: number; /** Names of products that already have a campaign. */ planned: string[];
   ads: { spend: number; value: number; purchases: number; campaigns: { name: string; spend: number; value: number }[] } | null;
+  /** Running ads against stock, or null when either is not known. */ adStock: AdStock | null;
   search: { query: string; impressions: number; clicks: number; position: number | null } | null;
 };
-export type Kind = 'orders' | 'tone' | 'campaign' | 'restock' | 'ads' | 'promote' | 'search';
+export type Kind = 'orders' | 'tone' | 'campaign' | 'adstock' | 'restock' | 'ads' | 'promote' | 'search';
 export type Action = { kind: Kind; title: string; why: string; theme?: string; plan?: number };
 const count = (value: number) => Math.round(value).toLocaleString('en-IN');
 
@@ -72,7 +74,7 @@ const count = (value: number) => Math.round(value).toLocaleString('en-IN');
  * Up to three things worth doing, from fixed rules in a fixed order: losses first, then dates that cannot move, then money, then chances.
  * Each rule gives at most one, and says the figures that set it off. When no rule applies the list is short or empty.
  */
-export function actionsOf({ orders, tone, due, styles, targetWeeks, planned, ads, search }: Facts): Action[] {
+export function actionsOf({ orders, tone, due, styles, targetWeeks, planned, ads, adStock, search }: Facts): Action[] {
   const found: Action[] = [];
   const change = orders && orders.before >= 30 ? changeOf(orders.now, orders.before) : null;
   if (change !== null && change <= -20) {
@@ -83,8 +85,11 @@ export function actionsOf({ orders, tone, due, styles, targetWeeks, planned, ads
   if (bad) found.push({ kind: 'tone', title: `Answer the criticism about ${bad.label.toLowerCase()}`, why: `${count(bad.negative)} of ${count(bad.items)} posts and articles about it are negative. Read them and agree one reply.`, theme: bad.theme });
   const next = due.toSorted((a, b) => a.start.localeCompare(b.start))[0];
   if (next) found.push({ kind: 'campaign', title: `Get “${next.name}” signed off`, why: `It starts on ${next.start} and is still “${next.status}”.`, plan: next.id });
-  const short = (styles ?? []).filter(({ low }) => low.weekly >= 10).toSorted((a, b) => b.low.weekly * b.price - a.low.weekly * a.price)[0];
-  if (short) found.push({ kind: 'restock', title: `Restock ${short.name}, or keep it out of ads`, why: short.versions === 1 ? `It sells about ${count(short.weekly)} a week and has ${count(short.stock ?? 0)} left.`
+  // Only when it is a real part of the budget. The ads page lists the small ones too.
+  const wasted = adStock?.low.find(({ spend }) => spend >= adStock.spend * 0.05);
+  if (wasted) found.push({ kind: 'adstock', title: `Pause the ads for ${wasted.style.name}, or restock it`, why: `${lowText(wasted)} Its running ads took ${Math.round(100 * wasted.spend / adStock!.spend)}% of ad spend in these seven days.` });
+  const short = (styles ?? []).filter(({ name, low }) => low.weekly >= 10 && name !== wasted?.style.name).toSorted((a, b) => b.low.weekly * b.price - a.low.weekly * a.price)[0];
+  if (short) found.push({ kind: 'restock', title: adStock?.low.some(({ style }) => style.name === short.name) ? `Restock ${short.name}, or pause its ads` : `Restock ${short.name}, or keep it out of ads`, why: short.versions === 1 ? `It sells about ${count(short.weekly)} a week and has ${count(short.stock ?? 0)} left.`
     : `${count(short.low.versions)} of its ${count(short.versions)} colour and size versions have less than a week of stock. Together they sell about ${count(short.low.weekly)} a week.` });
   const usual = ads && ads.spend > 0 && ads.purchases >= 10 ? ads.value / ads.spend : null;
   const weak = usual ? ads!.campaigns.filter(({ spend, value }) => spend >= ads!.spend * 0.1 && value / spend < usual / 2).toSorted((a, b) => b.spend - a.spend)[0] : undefined;

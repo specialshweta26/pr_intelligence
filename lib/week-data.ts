@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import { adStockOf } from '@/lib/ad-stock';
 import { AttributionError, connectedBrands, readAttribution, type Attribution } from '@/lib/attribution';
 import type { User } from '@/lib/auth';
 import { getBenchmarkEntities } from '@/lib/data';
@@ -75,6 +76,7 @@ export async function weekFacts(project: Project, user: User, week: Week, today:
   });
   // Stock is known as of today only, so an earlier week shows none.
   const stock = week.latest && caps.size > 0 && settings.enabled && settings.dataMode === 'live' ? await productsFor(project.id, 'live', now) : null;
+  const styles = stock?.rows.length ? stylesOf(stock.rows, settings.rules, now) : null;
   const sides = pulse.filter(({ section }) => section === 'side');
   const all = tally(sides);
   const steady = compared.base && (compared.video || !sides.some(({ kind }) => kind === 'video'));
@@ -82,7 +84,7 @@ export async function weekFacts(project: Project, user: User, week: Week, today:
     project, scope: context.scope, mayRead, all, rated: rateable(all) - all.unclassified, rateable: rateable(all), compared: steady, by: Object.fromEntries(sides.map(({ kind, items }) => [kind, items])) as Partial<Record<'article' | 'post' | 'video' | 'audience', number>>,
     themes: rank(pulse.filter(({ section }) => section === 'theme')).filter(({ label }) => label !== 'other').map(({ label, items, negative }) => ({ theme: label, label: themeLabel(label), items, negative })),
     voices, search, campaigns, ads, settings,
-    styles: stock?.rows.length ? stylesOf(stock.rows, settings.rules, now) : null, stockAsOf: stock?.asOf ?? null,
+    styles, adStock: styles && ads ? adStockOf(ads.ads, styles) : null, stockAsOf: stock?.asOf ?? null,
   };
 }
 export type WeekFacts = Awaited<ReturnType<typeof weekFacts>>;
@@ -94,6 +96,6 @@ export function factsFor(facts: WeekFacts, sales: Sales, channels: NonNullable<F
     orders: sales.state === 'ready' ? { now: sales.now.totals.orders, before: sales.before.totals.orders, channels } : null,
     tone: facts.themes, due: facts.campaigns.due, planned: facts.campaigns.planned, styles: facts.styles, targetWeeks: facts.settings.rules.targetWeeks,
     ads: ads && { ...ads.totals, campaigns: ads.campaigns.map(({ name, spend, value }) => ({ name, spend, value })) },
-    search: search?.missed ?? null,
+    adStock: facts.adStock, search: search?.missed ?? null,
   };
 }

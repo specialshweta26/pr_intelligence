@@ -1,3 +1,5 @@
+import { AdStock } from './ad-stock';
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { GenerateRefresh } from '@/components/generate-refresh';
 import { InstagramAudience, InstagramComments, InstagramOverview, InstagramPosts, InstagramStories, InstagramTaggedPosts, instagramViews, type InstagramView } from '@/components/instagram-report';
@@ -113,6 +115,7 @@ export default async function OwnedInstagramPage({ searchParams }: { searchParam
           </Section>
         </>}
         {view === 'stories' && <InstagramStories report={report} scope={scope} />}
+        {view === 'ads' && ads?.data && <Suspense fallback={null}><AdStock project={project} user={user} /></Suspense>}
         {view === 'ads' && (ads ? <InstagramAds {...ads} barViews={report.days.find(({ day }) => day === ads.day)?.metrics.viewsAds} projectId={project.id} brand={project.name} handle={accountId} links={links} sort={text('sort')} error={text('adError')}
           showAll={text('all') === '1'} choose={chooseInstagramAds} editable={editable} />
           : <EmptyState message="Only the brand’s owner or an admin can read its ads." />)}

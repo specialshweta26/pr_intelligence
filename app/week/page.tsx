@@ -122,14 +122,14 @@ async function SalesChannels({ sales, ads, href, setup }: { sales: Promise<Sales
     {claim && <p className="mt-3 text-xs text-amber-300">Meta claims {money(ads, read.now.currency)}, more than {claim === 'all' ? `all orders together (${money(read.now.totals.revenue, read.now.currency)})` : `all paid channels here (${money(paid, read.now.currency)})`}. It also counts people who only saw an ad, or bought days later. The last visit can give ads too little credit, so the truth is likely in between.</p>}</Section>;
 }
 
-const OPEN: Record<Kind, string> = { orders: 'See the orders', tone: 'Read them', campaign: 'Open the campaign', restock: 'See the products', ads: 'See the ads', promote: 'Choose the product', search: 'See the search' };
+const OPEN: Record<Kind, string> = { orders: 'See the orders', tone: 'Read them', campaign: 'Open the campaign', adstock: 'See the ads', restock: 'See the products', ads: 'See the ads', promote: 'Choose the product', search: 'See the search' };
 async function Actions({ facts, sales, evidence, own, searches }: { facts: WeekFacts; sales: Promise<Sales>; evidence: (more: Record<string, string | undefined>) => string; own: (path: string, more?: Record<string, string>) => string; searches: (more: Record<string, string>) => string }) {
   const read = await sales;
   const list = actionsOf(factsFor(facts, read, read.state === 'ready' ? channelsOf(read.now, read.before) : []));
   const { id } = facts.project;
   const products = `/planner/products?rs=1&brand=${id}`;
   const href = ({ kind, theme, plan }: Action) => ({ orders: own('/attribution'), tone: evidence({ theme, sentiment: 'negative' }), campaign: `/planner/${plan}/workspace?rs=1&brand=${id}`, restock: products, promote: products,
-    ads: own('/insights/instagram', { view: 'ads' }), search: facts.search?.missed ? searches({ term: String(facts.search.missed.id) }) : '' })[kind];
+    ads: own('/insights/instagram', { view: 'ads' }), adstock: own('/insights/instagram', { view: 'ads' }), search: facts.search?.missed ? searches({ term: String(facts.search.missed.id) }) : '' })[kind];
   return <div className="panel border-sky-400/30 p-4"><h3 className="font-semibold">Do this week</h3>
     {list.length ? <ol className="mt-2 divide-y divide-white/5">{list.map((action, i) => <li key={action.kind} className="flex gap-3 py-2.5"><span aria-hidden="true" className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-sky-500/20 text-xs font-semibold text-sky-200">{i + 1}</span>
       <div className="min-w-0"><p className="font-medium text-slate-100">{action.title}</p><p className="text-sm text-slate-300">{action.why} <Link href={href(action)} className={link}>{OPEN[action.kind]}</Link></p></div></li>)}</ol>

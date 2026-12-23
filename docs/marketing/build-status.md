@@ -12,6 +12,7 @@ real system. **Live-checked**: seen working with the real system.
 | Calculations: stock that can be sold, cover, extra stock, margin, extra profit | Done, tested | `lib/marketing/metrics.ts`, `products.ts`, `audience.ts` |
 | Switch per brand (off by default), roles, saved versions, sign-off, activity log | Done, tested | `lib/marketing/access.ts`, `workflow.ts`, `campaigns.ts` |
 | Marketing week: every brand’s orders, ads, searches, mentions, tone, best sellers and up to three actions from fixed rules | Done, tested, live-checked | `/week`, `lib/week.ts` |
+| Ads and stock: running Meta ads whose product is nearly out | Done, tested, live-checked for one brand | `/insights/instagram?view=ads`, `lib/ad-stock.ts` |
 | Products to promote | Done. Reading Sales & Stock is live-checked for one brand; its figures still have to be compared with the source | `/planner/products` |
 | Offer and people | Simulated. Counting a real CDP segment: ready to connect, but the CDP refuses it today | `/planner/{id}/workspace` |
 | Segment names and estimated sizes from the CDP | Done, live-checked for one brand. Only segments limited to the brand can be chosen | same page |
@@ -23,6 +24,7 @@ real system. **Live-checked**: seen working with the real system.
 
 ## Decisions
 
+- Meta does not say which product an ad promotes. It is read from the names of the ad, ad set and campaign, in that order. An ad that names none is counted as not checked and never guessed.
 - “Did it work” needs a product to beat all of 8 to 10 similar ones, by a quarter. Tried on real sales of products without a campaign, that still happened to about 1 in 10, and the page says so. A softer rule (nine in ten) gave twice as many false hits.
 - No verdict when one day holds over half of a brand’s sales in a period: orders were probably recorded together.
 - YouTube videos get no tone. YouTube does not allow scores made from its data without its approval.

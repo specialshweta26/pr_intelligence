@@ -37,7 +37,7 @@ test('a handful of earlier orders gives no percentage, and Meta’s claim is com
   assert.deepEqual([overclaim(540, 340, 490), overclaim(450, 340, 490), overclaim(350, 340, 490), overclaim(0, 0, 490)], ['all', 'paid', null, null]);
 });
 
-const quiet: Facts = { orders: null, tone: [], due: [], styles: null, targetWeeks: 6, planned: [], ads: null, search: null };
+const quiet: Facts = { orders: null, tone: [], due: [], styles: null, targetWeeks: 6, planned: [], ads: null, adStock: null, search: null };
 const channel = (group: 'Paid' | 'Direct', orders: number, before: number) => ({ group, orders, before, revenue: orders });
 
 test('actions follow fixed rules, problems first, three at most', () => {
