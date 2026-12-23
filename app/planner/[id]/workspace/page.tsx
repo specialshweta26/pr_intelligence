@@ -18,7 +18,7 @@ import { LEFT_OUT, type LeftOut } from '@/lib/marketing/audience';
 import { authorsOf, checkCampaign, decisionsOf, jobsOf, offerFacts, openCampaign, PROBLEMS, resultsOf, versionsOf, type Campaign, type Checked } from '@/lib/marketing/campaigns';
 import { IDEA_FIELDS } from '@/lib/marketing/ideas';
 import { hideSmall, rupees } from '@/lib/marketing/metrics';
-import { rankProducts, type Issue } from '@/lib/marketing/products';
+import { codeOf, holds, rankProducts, type Issue, type Product } from '@/lib/marketing/products';
 import { productsFor, segmentsOf, SourceError, type Segment, type Segments } from '@/lib/marketing/sources';
 import { REVIEWS, STATUSES, type ReviewKind } from '@/lib/marketing/workflow';
 import { writeAll } from '../../actions';
@@ -70,6 +70,7 @@ const locked = ({ status }: Campaign) => ['running', 'paused', 'failed', 'comple
 const Issues = ({ list }: { list: Issue[] }) => list.length ? <ul className="mt-3 space-y-1 text-sm">{list.map(({ blocks, text }, i) => <li key={i} className={blocks ? 'text-rose-300' : 'text-amber-200'}>{blocks ? 'Fix: ' : 'Check: '}{text}</li>)}</ul> : <p className="mt-3 text-sm text-emerald-300">Nothing to fix.</p>;
 const Facts = ({ list }: { list: [string, string][] }) => <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">{list.map(([key, value]) => <div key={key}><dt className="text-xs text-slate-500">{key}</dt><dd className="tabular-nums text-slate-100">{value}</dd></div>)}</dl>;
 
+const named = (product: Product) => `${product.name} (${rupees(product.price)}, ${codeOf(product)})`;
 async function Offer({ campaign, checked, actor, ids, sample }: Omit<Props, 'checked'> & { checked: Checked | null; sample: boolean }) {
   const { head, plan, settings } = campaign;
   const now = new Date();
@@ -83,7 +84,7 @@ async function Offer({ campaign, checked, actor, ids, sample }: Omit<Props, 'che
   return <>
     {canEdit && (products.length ? <Section title="Product, offer and people" note={head ? 'Saving makes a new version. A campaign in review or approved goes back to draft.' : 'Choose what to promote to open the other steps.'}>
       <RelationForm action={saveOffer} label="Save" className="grid gap-3 sm:grid-cols-4 [&>button]:w-fit"><Fragment key={head?.version ?? 0}><HiddenFields fields={{ ...ids, version: head?.version ?? 0 }} />
-        <label className={`${label} sm:col-span-4`}>Product<select name="article" required defaultValue={brief?.article ?? ''} className={fieldClass}><option value="" disabled>Choose a product</option><optgroup label="Worth promoting">{ready.map(({ product }) => <option key={product.article} value={product.article}>{product.name} ({product.article})</option>)}</optgroup><optgroup label="Left out by a rule">{out.slice(0, 500).map(({ product }) => <option key={product.article} value={product.article}>{product.name} ({product.article})</option>)}</optgroup></select></label>
+        <label className={`${label} sm:col-span-4`}>Product<select name="article" required defaultValue={brief ? products.find((product) => holds(product, brief.article))?.article ?? '' : ''} className={fieldClass}><option value="" disabled>Choose a product</option><optgroup label="Worth promoting">{ready.map(({ product }) => <option key={product.article} value={product.article}>{named(product)}</option>)}</optgroup><optgroup label="Left out by a rule">{out.slice(0, 500).map(({ product }) => <option key={product.article} value={product.article}>{named(product)}</option>)}</optgroup></select></label>
         <label className={label}>Discount, %<input name="discountPct" inputMode="numeric" defaultValue={brief?.discountPct ?? 0} className={fieldClass} /></label>
         <label className={label}>Units you aim to sell<input name="units" inputMode="numeric" defaultValue={brief?.units ?? ''} className={fieldClass} /></label>
         <label className={label}>First day<input name="startDate" type="date" required defaultValue={plan.startDate ?? ''} className={fieldClass} /></label>

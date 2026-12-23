@@ -3,7 +3,7 @@ import { matchBrand } from '@/lib/brand-name';
 import { decryptConnectorSecret, encryptConnectorSecret } from '@/lib/connector-credentials';
 import { getMeta, setMeta } from '@/lib/db';
 import { talkOf } from './demand';
-import type { Product } from './products';
+import { groupProducts, type Product } from './products';
 import { sampleProducts } from './sample';
 
 // Stock, sales and cost of goods from the Sales & Stock service. Read when someone asks for it, then kept: never on a page view.
@@ -153,15 +153,16 @@ export async function readStock(projectId: number, now = new Date(), send: typeo
   if (!products.length) throw new SourceError(`Sales & Stock has no products under ${brands.join(', ')}. Check the name.`);
   const read: Read = { products, asOf, readAt: now.toISOString(), window: `${from} to ${to}` };
   await setMeta(snapshot(projectId), read);
-  return { count: products.length, dropped, asOf, cut: total > stock.length };
+  return { count: groupProducts(products).length, dropped, asOf, cut: total > stock.length };
 }
 
 /** The products a campaign may choose from: made up, or as last read from Sales & Stock, with today's count of mentions. */
-export async function productsFor(projectId: number, mode: 'sample' | 'live', now: Date): Promise<{ products: Product[]; asOf: string | null; readAt: string | null }> {
-  if (mode === 'sample') { const products = sampleProducts(now); return { products, asOf: products[0].asOf, readAt: null }; }
+export async function productsFor(projectId: number, mode: 'sample' | 'live', now: Date): Promise<{ products: Product[]; /** One for each colour and size, as the source keeps them. */ rows: Product[]; asOf: string | null; readAt: string | null }> {
+  if (mode === 'sample') { const products = sampleProducts(now); return { products, rows: products, asOf: products[0].asOf, readAt: null }; }
   const read = await getMeta<Read>(snapshot(projectId));
   const talk = await talkOf(projectId, read?.products.map(({ name }) => name) ?? [], now);
-  return { products: read?.products.map((product) => ({ ...product, talk: talk.get(product.name) })) ?? [], asOf: read?.asOf ?? null, readAt: read?.readAt ?? null };
+  const rows = read?.products ?? [];
+  return { products: groupProducts(rows).map((product) => ({ ...product, talk: talk.get(product.name) })), rows, asOf: read?.asOf ?? null, readAt: read?.readAt ?? null };
 }
 
 export type Segment = { id: string; name: string; published: boolean; /** The CDP's own estimate. Null when it has not counted yet. */ people: number | null; countedAt: string | null };

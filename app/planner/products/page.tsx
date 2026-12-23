@@ -13,7 +13,7 @@ import { isAdmin } from '@/lib/auth';
 import { dayName } from '@/app/youtube/parts';
 import { workspaceOf } from '@/lib/marketing/access';
 import { rupees } from '@/lib/marketing/metrics';
-import { rankProducts, type Screened } from '@/lib/marketing/products';
+import { codeOf, rankProducts, type Screened } from '@/lib/marketing/products';
 import { rulesFor } from '@/lib/marketing/sample';
 import { productsFor } from '@/lib/marketing/sources';
 import { startFromProduct } from '../marketing-actions';
@@ -46,19 +46,20 @@ export default async function ProductsPage() {
         <Meaning weeks={rules.targetWeeks} safety={rules.safety} />
         {ready.length ? <ul className="grid gap-3 lg:grid-cols-2">{shown.map((item) => <Card key={item.product.article} item={item} projectId={project.id} canStart={actor.caps.has('creator')}>{live && <Demand item={item} projectId={project.id} now={now} own={own} search={search} />}</Card>)}</ul> : <p className="text-sm text-slate-400">No product passes the rules today. The list below says why.</p>}</Section>
       <Section title={`Left out (${out.length})`} note="Rules decide this before anything is ranked. Change them in the workspace setup."><div className="max-h-[32rem] overflow-auto"><table className="w-full min-w-[560px] text-sm"><thead className="border-b border-white/10 text-left text-xs text-slate-400"><tr>{['Product', 'Can be sold', 'A week', 'Why it is left out'].map((label) => <th key={label} scope="col" className="py-2 pr-3 font-medium">{label}</th>)}</tr></thead>
-        <tbody className="divide-y divide-white/5">{out.slice(0, 300).map(({ product, available, excluded }) => <tr key={product.article} className="align-top"><th scope="row" className="py-2 pr-3 text-left font-normal">{product.name}<span className="block text-xs text-slate-500">{product.article}</span></th>
+        <tbody className="divide-y divide-white/5">{out.slice(0, 300).map(({ product, available, excluded }) => <tr key={product.article} className="align-top"><th scope="row" className="py-2 pr-3 text-left font-normal">{product.name}<span className="block text-xs text-slate-500">{rupees(product.price)} · {codeOf(product)}</span></th>
           <td className="py-2 pr-3 tabular-nums">{fmt(available)}</td><td className="py-2 pr-3 tabular-nums">{product.weekly === null ? '—' : fmt(Math.round(product.weekly))}</td><td className="py-2 text-slate-300">{excluded.join(' ')}</td></tr>)}</tbody></table></div></Section></>}
     <DataSources projectId={project.id} name={name} sample={settings.dataMode === 'sample'} mayStart={actor.caps.has('administrator')} mayRead={actor.caps.has('administrator') || actor.caps.has('merchandising')} />
   </div>;
 }
 
 function Card({ item: { product, available, cover, excess, full, maxDiscount, reasons, unknown }, projectId, canStart, children }: { item: Screened; projectId: number; canStart: boolean; children?: React.ReactNode }) {
-  const facts: [string, string][] = [['Can be sold', fmt(available)], ['Sells a week', product.weekly === null ? '—' : fmt(Math.round(product.weekly))], ['Lasts', cover === null ? '—' : `${cover.toFixed(1)} weeks`], ['Extra', fmt(excess)], ['Price', rupees(product.price)], ['Earns per unit', rupees(full.contribution)], ['Largest discount', maxDiscount === null ? '—' : `${maxDiscount}%`]];
+  const facts: [string, string][] = [['Can be sold', fmt(available)], ['Sells a week', product.weekly === null ? '—' : product.weekly > 0 && product.weekly < 1 ? 'Under 1' : fmt(Math.round(product.weekly))], ['Lasts', cover === null ? '—' : cover > 104 ? 'Over 2 years' : `${cover.toFixed(1)} weeks`], ['Extra', fmt(excess)], ['Price', rupees(product.price)], ['Earns per unit', rupees(full.contribution)], ['Largest discount', maxDiscount === null ? '—' : `${maxDiscount}%`]];
   return <li className="flex flex-col gap-3 rounded-lg border border-white/10 p-3">
-    <div><h3 className="font-medium text-slate-100">{product.name}</h3><p className="text-xs text-slate-400">{[product.category, product.article].filter(Boolean).join(' · ')}</p></div>
+    <div><h3 className="font-medium text-slate-100">{product.name}</h3><p className="text-xs text-slate-400">{[product.category, codeOf(product)].filter(Boolean).join(' · ')}</p></div>
     <ul className="space-y-1 text-sm text-slate-200">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
     <dl className="grid grid-cols-3 gap-2 text-sm sm:grid-cols-4">{facts.map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="tabular-nums text-slate-200">{value}</dd></div>)}</dl>
     {children}
+    {product.versions && product.versions.nearlyOut > 0 && <p className="text-xs text-amber-200">{fmt(product.versions.nearlyOut)} of its {fmt(product.versions.articles.length)} colours and sizes have under a week of stock.</p>}
     {unknown.length > 0 && <p className="text-xs text-amber-200">Not known: {unknown.join(', ')}.</p>}
     {product.notes?.map((note) => <p key={note} className="text-xs text-slate-500">{note}</p>)}
     {canStart && <RelationForm action={startFromProduct} label="Start a campaign" secondary className="mt-auto space-y-1"><HiddenFields fields={{ projectId, article: product.article, reason: reasons.join(' ') }} /></RelationForm>}
@@ -97,6 +98,7 @@ const Figures = ({ of: { now, before }, window }: { of: Compared; window: Window
 
 function Meaning({ weeks, safety }: { weeks: number; safety: number }) {
   const rows: [string, string][] = [
+    ['One product', 'All colours and sizes with the same name and price, added together. Colours sold at another price are a product of their own.'],
     ['Can be sold', `Units in stock, less ${safety} kept as safety stock. Shops are included.`], ['Sells a week', 'Units sold in the last 28 days, divided by 4.'], ['Lasts', 'Can be sold, divided by sells a week.'],
     ['Extra', `Units left over after ${weeks} weeks of sales at today’s speed. This is what a campaign could move.`], ['Price', 'Full price (MRP), with tax.'],
     ['Earns per unit', 'Price less tax, cost of goods, delivery and payment cost. Empty until tax and delivery cost are filled in under Workspace setup, Rules.'], ['Largest discount', 'The most you can take off and still keep the lowest margin allowed. Empty for the same reason.'],

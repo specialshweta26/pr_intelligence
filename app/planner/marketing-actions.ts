@@ -15,6 +15,7 @@ import { audit, pauseAll, saveSettings, workspaceOf } from '@/lib/marketing/acce
 import { addIdeaPieces, decide, dispatch, finish, MarketingError, move, offerFacts, openCampaign, PROBLEMS, sampleOptOuts, saveBrief, saveConcepts, saveSpent, schedule, settleJob, simulated, submit, type Problem } from '@/lib/marketing/campaigns';
 import { IDEA_FIELDS, IDEA_WRITER, parseIdeas, type Idea } from '@/lib/marketing/ideas';
 import { hideSmall, toMinor } from '@/lib/marketing/metrics';
+import { holds } from '@/lib/marketing/products';
 import { connectStock, disconnectStock, nameBrand, nameBrandAs, productsFor, readReach, readStock, segmentsOf, SourceError, stockAccess } from '@/lib/marketing/sources';
 import { makeToken, removeToken } from '@/lib/marketing/tokens';
 import { isCapability, isReview, REVIEWS } from '@/lib/marketing/workflow';
@@ -53,7 +54,7 @@ export async function startFromProduct(_previous: Result | null, form: FormData)
   const result = await inBrand(form, async ({ actor, project, settings }) => {
     if (!actor.caps.has('creator')) return no('You need the creator role to start a campaign.');
     const article = read(form, 'article');
-    const product = (await productsFor(project.id, settings.dataMode, new Date())).products.find((entry) => entry.article === article);
+    const product = (await productsFor(project.id, settings.dataMode, new Date())).products.find((entry) => holds(entry, article));
     if (!product) return no('This product is no longer in the list. Reload the page.');
     const { planId } = await (await getDb()).transaction((tx) => insertCampaign(tx, { projectId: project.id, name: `${settings.dataMode === 'sample' ? 'SAMPLE: ' : ''}Sell more ${product.name}`.slice(0, 160), goal: 'sales', reason: read(form, 'reason', 600), createdBy: actor.userId }));
     const { skipBoughtDays, skipMessagedDays, holdoutPct } = settings.rules;
@@ -234,7 +235,7 @@ export async function refreshStock(_previous: Result | null, form: FormData): Pr
     if (!actor.caps.has('administrator') && !actor.caps.has('merchandising')) return no('You need the administrator or merchandising role.');
     const { count, dropped, cut } = await readStock(actor.projectId);
     await audit(actor, null, 'products read', `${count} products`);
-    return `${count.toLocaleString('en-IN')} products read.${dropped ? ` ${dropped} rows were left out: another brand, or no price.` : ''}${cut ? ' Only the 3,000 with the most stock are kept.' : ''}`;
+    return `${count.toLocaleString('en-IN')} products read.${dropped ? ` ${dropped} rows were left out: another brand, or no price.` : ''}${cut ? ' Only the 3,000 colours and sizes with the most stock are kept.' : ''}`;
   }, { evenOff: true });
 }
 /** Everything a brand needs to show real products: its name in Sales & Stock, a reading, and the switch. */

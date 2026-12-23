@@ -82,7 +82,7 @@ export async function weekFacts(project: Project, user: User, week: Week, today:
     project, scope: context.scope, mayRead, all, rated: rateable(all) - all.unclassified, rateable: rateable(all), compared: steady, by: Object.fromEntries(sides.map(({ kind, items }) => [kind, items])) as Partial<Record<'article' | 'post' | 'video' | 'audience', number>>,
     themes: rank(pulse.filter(({ section }) => section === 'theme')).filter(({ label }) => label !== 'other').map(({ label, items, negative }) => ({ theme: label, label: themeLabel(label), items, negative })),
     voices, search, campaigns, ads, settings,
-    styles: stock?.products.length ? stylesOf(stock.products, settings.rules, now) : null, stockAsOf: stock?.asOf ?? null,
+    styles: stock?.rows.length ? stylesOf(stock.rows, settings.rules, now) : null, stockAsOf: stock?.asOf ?? null,
   };
 }
 export type WeekFacts = Awaited<ReturnType<typeof weekFacts>>;

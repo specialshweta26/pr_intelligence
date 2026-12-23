@@ -9,7 +9,7 @@ import { projects } from '@/lib/db/schema';
 import { settingsOf, type Actor } from './access';
 import { calendarOf, checkCampaign, MarketingError, openCampaign, sampleSegment, saveDraft, versionsOf } from './campaigns';
 import { hideSmall, rupees } from './metrics';
-import { checkOffer, rankProducts } from './products';
+import { checkOffer, holds, rankProducts } from './products';
 import { rulesFor } from './sample';
 import { productsFor, readReach, SourceError } from './sources';
 import { STATUSES, type Capability } from './workflow';
@@ -49,7 +49,7 @@ export function createMarketingMcp(actor: Actor): McpServer {
     const now = new Date();
     const { products, asOf } = await productsFor(actor.projectId, dataMode, now);
     const { ready, out } = rankProducts(products, rules, now);
-    return { data, asOf, targetWeeks: rules.targetWeeks, products: ready.slice(0, limit).map(({ product, available, cover, excess, maxDiscount, reasons, unknown }) => ({ article: product.article, name: product.name, price: rupees(product.price), canBeSold: available, weeksOfStock: cover === null ? null : Math.round(cover * 10) / 10, extraUnits: excess, largestDiscountPct: maxDiscount, why: reasons, unknown })),
+    return { data, asOf, targetWeeks: rules.targetWeeks, products: ready.slice(0, limit).map(({ product, available, cover, excess, maxDiscount, reasons, unknown }) => ({ article: product.article, name: product.name, coloursAndSizes: product.versions?.articles.length ?? 1, price: rupees(product.price), canBeSold: available, weeksOfStock: cover === null ? null : Math.round(cover * 10) / 10, extraUnits: excess, largestDiscountPct: maxDiscount, why: reasons, unknown })),
       leftOut: out.slice(0, limit).map(({ product, excluded }) => ({ article: product.article, name: product.name, why: excluded })), leftOutInAll: out.length };
   }));
 
@@ -73,7 +73,7 @@ export function createMarketingMcp(actor: Actor): McpServer {
     ({ article, discountPct, units, budgetRupees = 0 }) => answer(actor, ['analyst', 'creator', 'merchandising', 'budget'], async () => {
       const { dataMode, rules, data } = await setting();
       const now = new Date();
-      const product = (await productsFor(actor.projectId, dataMode, now)).products.find((entry) => entry.article === article);
+      const product = (await productsFor(actor.projectId, dataMode, now)).products.find((entry) => holds(entry, article));
       if (!product) throw new MarketingError('No product has this article code. Use one from find_opportunities.');
       const { unit, issues, maxDiscount, available, needed } = checkOffer(product, rules, { discountPct, units: units ?? null, budget: Math.round(budgetRupees * 100) }, now);
       return { data, asOf: product.asOf, product: product.name, allowed: !issues.some(({ blocks }) => blocks), customerPays: rupees(unit.pays), leftPerUnit: rupees(unit.contribution), marginPct: unit.marginPct === null ? null : Math.round(unit.marginPct * 10) / 10, largestDiscountPct: maxDiscount, canBeSold: available, extraSalesToEarnBudgetBack: needed, problems: issues.map(({ text }) => text) };

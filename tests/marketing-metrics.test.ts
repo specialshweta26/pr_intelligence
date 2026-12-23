@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assign, reasonsFor, segment } from '../lib/marketing/audience';
 import { availableToPromise, breakEven, contributionOf, excessUnits, hideSmall, incremental, largestDiscount, reconcile, roas, shareOrder, toMinor, unitContribution, weeksOfCover, type SaleRecord } from '../lib/marketing/metrics';
-import { checkOffer, rankProducts } from '../lib/marketing/products';
+import { checkOffer, groupProducts, holds, rankProducts, screen, type Product } from '../lib/marketing/products';
 import { sampleProducts, sampleProfiles, SAMPLE_RULES } from '../lib/marketing/sample';
 
 const now = new Date('2026-12-23T06:00:00Z');
@@ -82,4 +82,18 @@ test('an offer is refused when margin, stock or a cost is missing', () => {
   assert.match(checkOffer(a, SAMPLE_RULES, { ...offer, discountPct: 45 }, now).issues[0].text, /The most you can give is \d+%/);
   assert.match(checkOffer(a, SAMPLE_RULES, { ...offer, units: 1001 }, now).issues[0].text, /1,000 can be promised/);
   assert.match(checkOffer(a, { ...SAMPLE_RULES, taxPct: null }, offer, now).issues[0].text, /tax rate is missing/);
+});
+
+test('colours and sizes with one name and price are one product', () => {
+  const row = (article: string, onHand: number | null, weekly: number, more: Partial<Product> = {}): Product => ({ article, name: 'Synthetic Runner', category: 'Shoes', image: null, price: 5000_00, cost: null, onHand, reserved: 0, blocked: 0, weekly, sizes: null, restricted: false, returnPct: null, asOf: now.toISOString(), ...more });
+  const [runner, dearer, cap] = groupProducts([row('R08', 700, 60, { cost: 2000_00 }), row('R07', 500, 20, { cost: 1000_00 }), row('R09', 10, 20), row('R20', 90, 5, { price: 6000_00 }), row('C1', 5, 1, { name: 'Cap' })]);
+  assert.deepEqual([runner.article, runner.onHand, runner.weekly, runner.cost], ['R07', 1210, 100, 1750_00], 'the cost is the average by units sold, without the version whose cost is unknown');
+  assert.deepEqual(runner.versions, { articles: ['R07', 'R08', 'R09'], nearlyOut: 1, nearlyOutWeekly: 20 });
+  assert.deepEqual([dearer.article, dearer.price, dearer.versions, cap.name], ['R20', 6000_00, undefined, 'Cap'], 'another price is another product, and a single row stays as it is');
+  assert.ok(holds(runner, 'R09') && holds(cap, 'C1') && !holds(runner, 'R20'));
+  const rules = { ...SAMPLE_RULES, safety: 50 };
+  assert.deepEqual([screen(runner, rules, now).available, screen(runner, rules, now).excess], [1160, 560], 'the safety stock is taken off once');
+  assert.equal(groupProducts([row('A', null, 5), row('B', 9, 5)])[0].onHand, null, 'unknown stock stays unknown');
+  const [hollow] = groupProducts([row('A', 5, 80), row('B', 5000, 20)]);
+  assert.match(screen(hollow, rules, now).excluded.join(' '), /behind 80% of its sales have under a week of stock/);
 });

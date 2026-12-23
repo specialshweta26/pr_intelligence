@@ -22,6 +22,7 @@ real system. **Live-checked**: seen working with the real system.
 
 ## Decisions
 
+- Sales & Stock keeps a row for each colour, and for some brands for each size. The app adds rows with the same name and price into one product. Another price is another product, because a campaign promises one price.
 - One campaign list: a workspace campaign is a planner campaign with an offer. Pages that existed before keep working when the switch is off.
 - A campaign keeps the data it began with, made up or real. Made-up ones are named `SAMPLE:` and marked on every page.
 - Sign-off is tied to a fingerprint of the exact product, price, cost, offer, dates, people, ideas and words. Any change gives another fingerprint, so old sign-offs stop counting by themselves.

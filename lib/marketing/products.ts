@@ -12,7 +12,38 @@ export type Product = {
   weekly: number | null; sizes: Sizes | null; restricted: boolean; returnPct: number | null;
   talk?: Talk;
   asOf: string; notes?: string[];
+  /** The colours and sizes added together in it. Left out when the source has one row for the product. */
+  versions?: { articles: string[]; /** Versions with under a week of stock, and what they sell a week. */ nearlyOut: number; nearlyOutWeekly: number };
 };
+/** Whether a code is this product or one of its colours and sizes. Campaigns saved for a single size keep that size's code. */
+export const holds = (product: Product, article: string) => product.article === article || Boolean(product.versions?.articles.includes(article));
+/** What tells two products with one name apart. */
+export const codeOf = ({ article, versions }: Product) => versions ? `${versions.articles.length} colours and sizes` : article;
+
+const total = (values: (number | null)[]) => values.some((value) => value === null) ? null : values.reduce<number>((sum, value) => sum + value!, 0);
+/** The average of the known values, by units sold. Versions without sales have no known cost, and hardly weigh. */
+function average(rows: Product[], key: 'cost' | 'returnPct') {
+  const known = rows.filter((row) => row[key] !== null);
+  const sold = known.reduce((sum, { weekly }) => sum + Math.max(0, weekly ?? 0), 0);
+  return known.length ? known.reduce((sum, row) => sum + row[key]! * (sold ? Math.max(0, row.weekly ?? 0) / sold : 1 / known.length), 0) : null;
+}
+/**
+ * One product for each name and price. Sales & Stock keeps a row for each colour, and for some brands for each size too. A campaign promises
+ * one price, so colours with another price stay apart.
+ */
+export function groupProducts(rows: Product[]): Product[] {
+  return [...Map.groupBy(rows, ({ name, price }) => `${price}|${name}`).values()].map((group) => {
+    if (group.length === 1) return group[0];
+    const sorted = group.toSorted((a, b) => a.article.localeCompare(b.article));
+    const best = group.toSorted((a, b) => (b.weekly ?? 0) - (a.weekly ?? 0) || (b.onHand ?? 0) - (a.onHand ?? 0));
+    const low = group.filter(({ onHand, reserved, blocked, weekly }) => (weekly ?? 0) > 0 && onHand !== null && onHand - (reserved ?? 0) - (blocked ?? 0) < weekly!);
+    const cost = average(group, 'cost');
+    return { ...sorted[0], category: best[0].category, image: best.find(({ image }) => image)?.image ?? null, cost: cost === null ? null : Math.round(cost), returnPct: average(group, 'returnPct'),
+      onHand: total(group.map(({ onHand }) => onHand)), reserved: total(group.map(({ reserved }) => reserved)), blocked: total(group.map(({ blocked }) => blocked)), weekly: total(group.map(({ weekly }) => weekly)),
+      restricted: group.some(({ restricted }) => restricted), asOf: group.map(({ asOf }) => asOf).toSorted()[0],
+      versions: { articles: sorted.map(({ article }) => article), nearlyOut: low.length, nearlyOutWeekly: low.reduce((sum, { weekly }) => sum + weekly!, 0) } };
+  });
+}
 export type Rules = { targetWeeks: number; marginFloor: number; safety: number; variable: number | null; taxPct: number | null; staleHours: number };
 export const DEFAULT_RULES: Rules = { targetWeeks: 6, marginFloor: 30, safety: 50, variable: null, taxPct: null, staleHours: 48 };
 
@@ -37,6 +68,8 @@ export function screen(product: Product, rules: Rules, now: Date) {
   if (product.sizes === 'none') excluded.push('No size is in stock.');
   if (full.marginPct !== null && full.marginPct < rules.marginFloor) excluded.push(`Even at full price it earns ${full.marginPct.toFixed(0)}%, under the ${rules.marginFloor}% floor.`);
   if (product.weekly !== null && product.weekly <= 0) excluded.push('It has no sales in the last four weeks, so its speed is unknown. Someone should look at it first.');
+  // Plenty of stock in total helps nobody when the sizes people buy are gone.
+  if (product.versions && (product.weekly ?? 0) > 0 && product.versions.nearlyOutWeekly >= product.weekly! / 2) excluded.push(`The colours and sizes behind ${Math.round(100 * product.versions.nearlyOutWeekly / product.weekly!)}% of its sales have under a week of stock. Restock them first.`);
   if (product.sizes === null) unknown.push('core sizes');
   if (product.cost === null) unknown.push('cost of goods');
   if (rules.taxPct === null) unknown.push('tax rate');

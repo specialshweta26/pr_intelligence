@@ -7,7 +7,7 @@ import { campaignContent, campaignPlans, marketingApprovals, marketingCampaigns,
 import { audit, settingsOf, type Actor } from './access';
 import { segment, type AudienceCounts } from './audience';
 import { CALC_VERSION, contributionOf, incremental, reconcile, rupees, unitContribution, type SaleRecord } from './metrics';
-import { checkOffer, costsOf, type Issue, type Product } from './products';
+import { checkOffer, costsOf, holds, type Issue, type Product } from './products';
 import { rulesFor, sampleBuyers, sampleProfiles } from './sample';
 import { productsFor } from './sources';
 import { clashes, fingerprintOf, materialOf, MESSAGES, REVIEWS, mayMove, statusNow, STATUSES, STUDIO, type Brief, type Capability, type Evidence, type ReviewKind, type Status } from './workflow';
@@ -63,7 +63,7 @@ export async function checkCampaign(campaign: Campaign, now = new Date(), produc
   const { plan, head, pieces, concepts, settings, guide, project } = started(campaign);
   const { brief } = head;
   const list = products ?? (await productsFor(project.id, head.dataMode, now)).products;
-  const product = list.find(({ article }) => article === brief.article);
+  const product = list.find((entry) => holds(entry, brief.article));
   const offer = product ? checkOffer(product, settings.rules, brief, now) : null;
   const issues: Record<ReviewKind, Issue[]> = { brand: [], stock: [], customer: [], budget: [] };
   const stop = (kind: ReviewKind, text: string) => issues[kind].push({ blocks: true, text });
@@ -71,7 +71,8 @@ export async function checkCampaign(campaign: Campaign, now = new Date(), produc
   else {
     issues.stock.push(...offer.issues);
     if (product!.price !== head.product.price) stop('stock', `The price changed from ${rupees(head.product.price)} to ${rupees(product!.price)} since the brief was saved. Save the offer again.`);
-    if (product!.cost !== head.product.cost) stop('stock', 'The cost of goods changed since the brief was saved. Save the offer again.');
+    if (product!.versions && !head.product.versions) stop('stock', `The offer was saved for one colour and size only (${brief.article}). Save it again to cover all ${product!.versions.articles.length}.`);
+    else if (product!.cost !== head.product.cost) stop('stock', 'The cost of goods changed since the brief was saved. Save the offer again.');
   }
   if (brief.budget <= 0) issues.budget.push({ blocks: false, text: 'No budget is set, so only the discount is counted as a cost.' });
   if (!plan.startDate || !plan.endDate) stop('customer', 'Set the first and last day.');
@@ -181,8 +182,8 @@ export async function saveBrief(actor: Actor, planId: number, expectedVersion: n
   if (!before.settings.enabled) refuse('The marketing workspace is switched off for this brand.');
   const dataMode = before.head?.dataMode ?? before.settings.dataMode;
   const products = given ?? (await productsFor(actor.projectId, dataMode, now)).products;
-  const product = products.find(({ article }) => article === input.article) ?? refuse('Choose a product from the list.');
-  const brief: Brief = { ...input, currency: 'INR' };
+  const product = products.find((entry) => holds(entry, input.article)) ?? refuse('Choose a product from the list.');
+  const brief: Brief = { ...input, article: product.article, currency: 'INR' };
   // Checked before the transaction starts, on the campaign as it is about to be.
   const checked = await checkCampaign({ ...before, plan: { ...before.plan, startDate, endDate }, head: { ...before.head ?? { planId, projectId: actor.projectId, status: 'draft', version: 0, submittedBy: null, submittedFingerprint: null, spent: null, updatedBy: null, updatedAt: now }, dataMode, brief, product }, fingerprint: before.fingerprint ?? 'new' }, now, products);
   return (await getDb()).transaction(async (tx) => {

@@ -144,3 +144,27 @@ test('clashes in the calendar', () => {
   assert.equal(clashes(base, [{ ...base, planId: 2 }]).length, 2);
   assert.equal(clashes(base, [{ ...base, planId: 2, article: 'Y', days: [] }]).length, 0);
 });
+
+test('a campaign saved for one size still opens, and saving it again covers the whole product', async () => {
+  const [project] = await db.insert(schema.projects).values({ name: 'Synthetic sizes', ownerId: owner }).returning();
+  await a.saveSettings(project.id, owner, { enabled: true, dataMode: 'live' });
+  const size = (article: string, onHand: number) => ({ article, name: 'Synthetic Sizes Runner', category: 'Shoes', image: null, price: 5000_00, cost: 2000_00, onHand, reserved: 0, blocked: 0, weekly: 10, sizes: null, restricted: false, returnPct: null, asOf: now.toISOString() });
+  const rows = [size('Z07', 300), size('Z08', 400)];
+  const { setMeta } = await import('../lib/db');
+  await setMeta(`marketing_products:${project.id}`, { products: rows, asOf: now.toISOString(), readAt: now.toISOString(), window: '' });
+  const live = await s.productsFor(project.id, 'live', now);
+  assert.deepEqual([live.products.length, live.products[0].onHand, live.rows.length], [1, 700, 2]);
+  const actor: Actor = { userId: owner, projectId: project.id, caps: new Set(['creator', 'analyst', 'administrator']), via: 'app' };
+  const [plan] = await db.insert(schema.campaignPlans).values({ projectId: project.id, name: 'Old draft', goal: 'sales', createdBy: owner }).returning();
+  const input = { article: 'Z08', discountPct: 0, units: null, budget: 0, startDate: null, endDate: null, audience: { skipBoughtDays: 14, skipMessagedDays: 3, holdoutPct: 10, segmentId: null, segmentName: null } };
+  await m.saveBrief(actor, plan.id, 0, input, now, rows);
+  const old = (await m.openCampaign(actor, plan.id))!;
+  assert.deepEqual([old.head!.brief.article, old.head!.product.onHand], ['Z08', 400]);
+  const before = await m.checkCampaign(old, now);
+  assert.equal(before.offer?.product.onHand, 700, 'the product is found by the code of one size');
+  assert.match(before.issues.stock.map(({ text }) => text).join(' '), /one colour and size only \(Z08\)\. Save it again to cover all 2/);
+  await m.saveBrief(actor, plan.id, 1, input, now);
+  const saved = (await m.openCampaign(actor, plan.id))!;
+  assert.deepEqual([saved.head!.brief.article, saved.head!.product.onHand], ['Z07', 700]);
+  assert.doesNotMatch((await m.checkCampaign(saved, now)).issues.stock.map(({ text }) => text).join(' '), /one colour and size/);
+});
