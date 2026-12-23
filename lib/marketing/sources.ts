@@ -3,6 +3,7 @@ import { matchBrand } from '@/lib/brand-name';
 import { decryptConnectorSecret, encryptConnectorSecret } from '@/lib/connector-credentials';
 import { getMeta, setMeta } from '@/lib/db';
 import { talkOf } from './demand';
+import type { Peak, UnitSales } from './effect';
 import { groupProducts, type Product } from './products';
 import { sampleProducts } from './sample';
 
@@ -154,6 +155,49 @@ export async function readStock(projectId: number, now = new Date(), send: typeo
   const read: Read = { products, asOf, readAt: now.toISOString(), window: `${from} to ${to}` };
   await setMeta(snapshot(projectId), read);
   return { count: groupProducts(products).length, dropped, asOf, cut: total > stock.length };
+}
+
+type Days = { start: string; end: string };
+export type SalesRead = { spans: { before: Days; during: Days; after: Days | null }; sales: UnitSales; peaks: Peak[]; readAt: string };
+/** Units a brand sold of each article in the days before, during and after a campaign, which follow each other. */
+export async function readSales(projectId: number, spans: SalesRead['spans'], now = new Date(), send: typeof fetch = fetch): Promise<SalesRead> {
+  const access = await saved();
+  if (!access) throw new SourceError('Sales & Stock is not connected.');
+  const mine = new Set((access.brands[projectId] ?? []).map(fold));
+  if (!mine.size) throw new SourceError('Enter the name Sales & Stock uses for this brand first.');
+  const parts = [spans.before, spans.during, ...spans.after ? [spans.after] : []];
+  const last = parts.at(-1)!.end;
+  const sales: UnitSales = {};
+  const days = new Map<string, number>();
+  let newest = '';
+  let built: unknown;
+  let total = 1;
+  // This report has no brand filter: it holds every brand's sales by article, shop and day, 5,000 rows a page.
+  for (let offset = 0; offset < total; offset += 5000) {
+    const body = await ask(send, `/api/v1/datasets/artDaily?${new URLSearchParams({ format: 'records', from: spans.before.start, to: last, limit: '5000', offset: String(offset) })}`, reading(access.key));
+    const count = maybe(body.totalRows);
+    if (!Array.isArray(body.data) || count === null || count > 1_000_000) throw new SourceError('Sales & Stock sent something other than the daily sales asked for.');
+    // A reload halfway would count some sales twice and miss others.
+    if (offset && (body.builtAt !== built || count !== total)) throw new SourceError('Sales & Stock loaded new data while it was being read. Try again.');
+    if (offset + 5000 < count && body.data.length !== 5000) throw new SourceError('Sales & Stock sent only a part of the daily sales. Try again.');
+    [built, total] = [body.builtAt, count];
+    for (const row of list(body.data)) {
+      const [date, article, units] = [text(row.date), text(row.article), maybe(row.qty)];
+      if (date > newest) newest = date;
+      const span = parts.findIndex(({ start, end }) => date >= start && date <= end);
+      if (span < 0 || units === null || !article || !mine.has(fold(text(row.brand)))) continue;
+      (sales[article] ??= [0, 0, 0])[span] += units;
+      days.set(date, (days.get(date) ?? 0) + units);
+    }
+  }
+  if (newest < last) throw new SourceError(newest ? `Sales & Stock has sales only up to ${newest}. Try again when ${last} is in.` : 'Sales & Stock has no sales for these days.');
+  const peaks = parts.map(({ start, end }): Peak => {
+    const inside = [...days].filter(([date]) => date >= start && date <= end);
+    const [date, most] = inside.toSorted((a, b) => b[1] - a[1])[0] ?? [start, 0];
+    const all = inside.reduce((sum, [, units]) => sum + units, 0);
+    return { day: date, share: all > 0 ? most / all : 0 };
+  });
+  return { spans, sales, peaks, readAt: now.toISOString() };
 }
 
 /** The products a campaign may choose from: made up, or as last read from Sales & Stock, with today's count of mentions. */

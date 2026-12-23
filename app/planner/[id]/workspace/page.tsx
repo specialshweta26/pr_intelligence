@@ -186,7 +186,7 @@ async function Sending({ campaign, checked, actor, ids }: Props) {
 
 async function Results({ campaign, actor, ids }: Props) {
   const head = campaign.head!;
-  if (head.dataMode === 'live') return <Section title="Results"><p className="text-sm text-slate-300">What a real campaign added cannot be worked out yet: the CDP has to give the buyers and orders of the people messaged and of those held back, by campaign. Until then, <Link href={`/planner/${ids.id}?rs=1&brand=${ids.projectId}`} className={link}>before and after</Link> shows what changed, not what caused it.</p></Section>;
+  if (head.dataMode === 'live') return <Section title="Results"><p className="text-sm text-slate-300">What a real campaign added cannot be worked out yet: the CDP has to give the buyers and orders of the people messaged and of those held back, by campaign. Until then, <Link href={`/planner/${ids.id}?rs=1&brand=${ids.projectId}`} className={link}>the campaign’s page</Link> compares its sales with similar products that had no campaign.</p></Section>;
   const results = await resultsOf(campaign, intelligenceScope({ period: 'today' }).end);
   if (!results?.result) return <Section title="Results"><p className="text-sm text-slate-400">Results appear when the campaign has finished.</p></Section>;
   const { treatment, holdout, ideas, result, cost } = results;

@@ -4,19 +4,21 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { guideOf } from '@/lib/brand-guide';
 import { brandName } from '@/lib/brand-name';
-import { validDay } from '@/lib/campaign-planner';
+import { resultDays, validDay } from '@/lib/campaign-planner';
 import { sourcesOf } from '@/lib/campaign-content';
 import { callClaudeDetailed, MODELS } from '@/lib/claude';
 import { getProjects } from '@/lib/data';
-import { getDb } from '@/lib/db';
+import { getDb, setMeta } from '@/lib/db';
+import { intelligenceScope } from '@/lib/intelligence-scope';
 import { marketingMembers, users } from '@/lib/db/schema';
 import { insertCampaign } from '@/lib/media-relations';
 import { audit, pauseAll, saveSettings, workspaceOf } from '@/lib/marketing/access';
 import { addIdeaPieces, decide, dispatch, finish, MarketingError, move, offerFacts, openCampaign, PROBLEMS, sampleOptOuts, saveBrief, saveConcepts, saveSpent, schedule, settleJob, simulated, submit, type Problem } from '@/lib/marketing/campaigns';
 import { IDEA_FIELDS, IDEA_WRITER, parseIdeas, type Idea } from '@/lib/marketing/ideas';
 import { hideSmall, toMinor } from '@/lib/marketing/metrics';
+import { effectKey } from '@/lib/marketing/effect';
 import { holds } from '@/lib/marketing/products';
-import { connectStock, disconnectStock, nameBrand, nameBrandAs, productsFor, readReach, readStock, segmentsOf, SourceError, stockAccess } from '@/lib/marketing/sources';
+import { connectStock, disconnectStock, nameBrand, nameBrandAs, productsFor, readReach, readSales, readStock, segmentsOf, SourceError, stockAccess } from '@/lib/marketing/sources';
 import { makeToken, removeToken } from '@/lib/marketing/tokens';
 import { isCapability, isReview, REVIEWS } from '@/lib/marketing/workflow';
 import { adminUser } from '@/lib/youtube/access';
@@ -229,6 +231,20 @@ export async function saveStockName(_previous: Result | null, form: FormData): P
     await nameBrand(actor.projectId, names);
     return 'Saved. Read the products now.';
   }, { evenOff: true });
+}
+/** Read the sales a campaign is judged by. They are kept, so that opening the page asks nobody. */
+export async function readEffect(_previous: Result | null, form: FormData): Promise<Result> {
+  return inBrand(form, async ({ actor }, planId) => {
+    if (!actor.caps.has('analyst')) return no('You need the analyst role.');
+    const campaign = await openCampaign(actor, planId);
+    if (campaign?.head?.dataMode !== 'live') return no('Only a campaign with a real product can be compared.');
+    const { startDate, endDate } = campaign.plan;
+    const span = startDate && endDate ? resultDays(startDate, endDate, intelligenceScope({ period: 'today' }).end) : null;
+    if (!span) return no('The first day of the campaign has to be over.');
+    await setMeta(effectKey(planId), await readSales(actor.projectId, { before: span.before, during: span.during, after: span.after }));
+    await audit(actor, planId, 'sales read', `${span.before.start} to ${(span.after ?? span.during).end}`);
+    return 'Sales read.';
+  });
 }
 export async function refreshStock(_previous: Result | null, form: FormData): Promise<Result> {
   return inBrand(form, async ({ actor }) => {

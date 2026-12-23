@@ -2,10 +2,11 @@ import { AttributionError, connectedBrands, readAttribution } from '@/lib/attrib
 import { changeOf, fixedScope, type Days, type Focus, type resultDays } from '@/lib/campaign-planner';
 import type { getProjects } from '@/lib/data';
 import { scopedContext } from '@/lib/intelligence-context';
-import { baselines, getBrandPulse } from '@/lib/intelligence-query';
+import { baselines, getBrandPulse, namedCounts } from '@/lib/intelligence-query';
 import { intelligenceHref } from '@/lib/intelligence-scope';
+import { adsReport } from '@/lib/instagram-ads';
 import { netSentiment, rank, tally } from '@/lib/portfolio';
-import { dailyQueries, propertyOf } from '@/lib/search-console/report';
+import { dailyNamed, dailyQueries, propertyOf } from '@/lib/search-console/report';
 import { themeLabel } from '@/lib/themes';
 
 type Project = Awaited<ReturnType<typeof getProjects>>[number];
@@ -60,12 +61,13 @@ export async function coverageResults(project: Project, market: string | null, f
 const eachDay = ({ start, end }: Days) => Array.from({ length: Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1 }, (_, i) => new Date(Date.parse(start) + i * 86_400_000).toISOString().slice(0, 10));
 
 /** Google searches in each span, or null without Search Console. A span is counted only when Google has finished every day of it. */
-export async function searchResults(projectId: number, focus: Focus, span: Span, link: (days: Days, more: Record<string, string>) => string): Promise<ResultRow[] | null> {
+export async function searchResults(projectId: number, focus: Focus, span: Span, link: (days: Days, more: Record<string, string>) => string, product?: string): Promise<ResultRow[] | null> {
   const property = await propertyOf(projectId);
   if (!property?.readAt) return null;
   const ready = (days: Days) => eachDay(days).every((day) => day in property.days && property.finalDay !== null && day <= property.finalDay);
   const last = (span.after ?? span.during).end;
   const within = (days: Days) => ({ day }: { day: string }) => day >= days.start && day <= days.end;
+  const named = product ? (await dailyNamed(projectId, product, span.before.start, last)).map((entry) => ({ ...entry, key: '', position: null })) : [];
   const [kinds, ...terms] = await Promise.all([dailyQueries(projectId, span.before.start, last), ...(focus.terms ?? []).map(({ id }) => dailyQueries(projectId, span.before.start, last, id))]);
   const make = (label: string, days: typeof kinds, key: 'impressions' | 'clicks', more: Record<string, string>) => {
     const cell = (part: Days): Cell => ready(part) ? { value: Math.round(days.filter(within(part)).reduce((all, entry) => all + entry[key], 0)), href: link(part, more) } : { value: null };
@@ -74,9 +76,35 @@ export async function searchResults(projectId: number, focus: Focus, span: Span,
   };
   const brand = kinds.filter(({ key }) => key === 'brand');
   return [
+    ...product ? [make(`Times shown for searches with “${product}”`, named, 'impressions', { q: product.toLowerCase() })] : [],
     ...(focus.terms ?? []).map(({ id, query }, i) => make(`Impressions for “${query}”`, terms[i], 'impressions', { term: String(id) })),
     { ...make('Branded search impressions', brand, 'impressions', { kind: 'brand' }), key: 'impressions' as const }, { ...make('Branded search clicks', brand, 'clicks', { kind: 'brand' }), key: 'clicks' as const },
   ];
+}
+
+/** Items that carry the product's full name, or null when the name is too short or common to count. */
+export async function mentionResults(project: Project, market: string | null, name: string, span: Span, mayReadAudience: boolean): Promise<ResultRow | null> {
+  if (name.length < 8 || !/\s/.test(name)) return null;
+  const read = async (days: Days) => {
+    const context = await scopedContext(project, fixedScope({ brand: project.id, market: market ?? undefined }, days.start, days.end), mayReadAudience);
+    const [rows, compared] = await Promise.all([namedCounts({ ...context, withoutDirectMessages: true }, [name]), baselines(context)]);
+    return { cell: { value: rows.reduce((all, { now }) => all + now, 0), href: intelligenceHref('/intelligence/evidence', context.scope, { q: name }) }, compared: compared.base && compared.video };
+  };
+  const [before, during, after] = await Promise.all([read(span.before), read(span.during), span.after && read(span.after)]);
+  return row(`Items that name ${name}`, before.cell, during.cell, after && after.cell, during.compared, during.compared ? undefined : 'the days before the campaign were not fully collected, so no change is shown.');
+}
+
+/** What the brand spent on Meta ads in each span, or null without an ad account. A span with a day that is not read or not over has no figure. */
+export async function adResults(projectId: number, span: Span): Promise<ResultRow | null> {
+  let currency = '';
+  const read = async (days: Days): Promise<Cell | null> => {
+    const report = await adsReport(projectId, { ...days, previousStart: days.start });
+    currency = report?.currency ?? currency;
+    return report && { value: report.days.length === eachDay(days).length && report.days.every((day) => day.read && !day.counting) ? Math.round(report.totals.spend) : null, href: `/insights/instagram?view=ads&rs=1&brand=${projectId}&period=custom&start=${days.start}&end=${days.end}` };
+  };
+  const [before, during, after] = await Promise.all([read(span.before), read(span.during), span.after && read(span.after)]);
+  if (!before || !during) return null;
+  return row(`Meta ad spend of the whole brand (${currency})`, before, during, after, true, [before, during, after].some((cell) => cell?.value === null) ? 'a dash means some of those days were not read from Meta.' : undefined);
 }
 
 /** Orders in each span from the CDP, a message when they cannot be read, or null when the brand has no key. */

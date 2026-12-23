@@ -3,7 +3,8 @@ import { and, asc, desc, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
 import { coverageUrl } from '@/lib/brand-events';
 import { getBrandEvents, type ListeningFilters } from '@/lib/data';
 import { getDb, type DB } from '@/lib/db';
-import { campaignContent, campaignPlans, mediaListContacts, mediaLists, mentions, prCampaigns, prPitches, prPlacements } from '@/lib/db/schema';
+import { campaignContent, campaignPlans, mediaListContacts, mediaLists, mentions, meta, prCampaigns, prPitches, prPlacements } from '@/lib/db/schema';
+import { effectKey } from '@/lib/marketing/effect';
 import { isPressRelease, nonEditorialSources, publicationName } from '@/lib/pr-intelligence';
 import type { CoverageReview } from '@/lib/coverage-decision';
 import { fold } from '@/lib/query-plan';
@@ -134,6 +135,7 @@ export async function deleteCampaign(plan: { id: number; projectId: number; name
         await tx.update(prCampaigns).set({ planId: null, name: taken ? `${plan.name} (${plan.id})` : plan.name, objective: plan.reason || null }).where(mine);
       }
     }
+    await tx.delete(meta).where(eq(meta.key, effectKey(plan.id)));
     await tx.delete(campaignPlans).where(eq(campaignPlans.id, plan.id));
   });
 }

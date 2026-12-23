@@ -1,15 +1,16 @@
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, lte, ne, sql } from 'drizzle-orm';
 import { guideOf } from '@/lib/brand-guide';
 import { brandName } from '@/lib/brand-name';
 import { checksOf, isChannel, sourcesOf } from '@/lib/campaign-content';
-import { getDb, type DB } from '@/lib/db';
+import { getDb, getMeta, type DB } from '@/lib/db';
 import { campaignContent, campaignPlans, marketingApprovals, marketingCampaigns, marketingConcepts, marketingEvents, marketingJobs, marketingVersions, projects } from '@/lib/db/schema';
 import { audit, settingsOf, type Actor } from './access';
 import { segment, type AudienceCounts } from './audience';
+import { effectKey, effectOf, type Effect } from './effect';
 import { CALC_VERSION, contributionOf, incremental, reconcile, rupees, unitContribution, type SaleRecord } from './metrics';
 import { checkOffer, costsOf, holds, type Issue, type Product } from './products';
 import { rulesFor, sampleBuyers, sampleProfiles } from './sample';
-import { productsFor } from './sources';
+import { productsFor, type SalesRead } from './sources';
 import { clashes, fingerprintOf, materialOf, MESSAGES, REVIEWS, mayMove, statusNow, STATUSES, STUDIO, type Brief, type Capability, type Evidence, type ReviewKind, type Status } from './workflow';
 
 /** Something the person can put right. Its message is shown to them. */
@@ -136,6 +137,21 @@ export async function calendarOf(projectId: number, finished = false) {
   const pieces = live.length ? await db.select({ planId: campaignContent.planId, channel: campaignContent.channel, concept: campaignContent.concept, day: campaignContent.day }).from(campaignContent).where(inArray(campaignContent.planId, live.map(({ plan }) => plan.id))) : [];
   return live.map(({ plan, head }) => ({ planId: plan.id, name: plan.name, article: head?.brief.article ?? '', segmentId: head?.brief.audience.segmentId ?? null, startDate: plan.startDate, endDate: plan.endDate, sample: head?.dataMode === 'sample', finished: head?.status === 'completed',
     days: messageDays(pieces.filter(({ planId }) => planId === plan.id)), pieces: pieces.filter(({ planId, day }) => planId === plan.id && day) })).map((entry) => ({ ...entry, article: entry.article || `none-${entry.planId}` }));
+}
+
+/** The sales read for a campaign, judged against similar products. Null until someone reads them, or when its dates have changed since. */
+export async function effectFor({ plan, head, project }: Pick<Campaign, 'plan' | 'head' | 'project'>, now = new Date()): Promise<{ effect: Effect; read: SalesRead } | null> {
+  const read = await getMeta<SalesRead>(effectKey(plan.id));
+  if (!head || !read || !plan.startDate || !plan.endDate || read.spans.during.start !== plan.startDate || read.spans.during.end > plan.endDate) return null;
+  const { before, during, after } = read.spans;
+  const last = (after ?? during).end;
+  const [{ products }, others] = await Promise.all([productsFor(project.id, 'live', now), (await getDb()).select({ product: marketingCampaigns.product }).from(marketingCampaigns).innerJoin(campaignPlans, eq(campaignPlans.id, marketingCampaigns.planId))
+    .where(and(eq(campaignPlans.projectId, project.id), ne(campaignPlans.id, plan.id), eq(marketingCampaigns.dataMode, 'live'), ne(marketingCampaigns.status, 'cancelled'), lte(campaignPlans.startDate, last), gte(campaignPlans.endDate, before.start)))]);
+  const current = products.find((product) => holds(product, head.brief.article));
+  // A size that has sold out since leaves the stock list, but its sales count.
+  const articles = [...new Set([head.brief.article, ...head.product.versions?.articles ?? [], ...current?.versions?.articles ?? []])];
+  const days = Math.round((Date.parse(during.end) - Date.parse(during.start)) / 86_400_000) + 1;
+  return { read, effect: effectOf({ product: { ...head.product, articles }, products, sales: read.sales, busy: others.map(({ product }) => product.name), peaks: read.peaks, days, hasAfter: after !== null }) };
 }
 
 /** The figures behind a version, each with its source, time and calculation. */

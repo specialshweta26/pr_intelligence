@@ -18,10 +18,14 @@ real system. **Live-checked**: seen working with the real system.
 | Ideas and words, calendar, sign-off | Done | same page, and `/planner/calendar` |
 | Sending | Simulated only. There is no code that can reach a real person | `campaigns.ts` |
 | Results against the people held back | Simulated only | `campaigns.ts` |
+| Did it work: sales of a real campaign’s product before, during and after, against similar products without one | Done, tested. The reading and the rule were tried on real sales; no real campaign has run yet | `/planner/{id}`, `lib/marketing/effect.ts` |
 | Chat tools: five that read, one that saves a draft | Done, tested. Not usable from ChatGPT on the web yet | `/api/mcp/marketing` |
 
 ## Decisions
 
+- “Did it work” needs a product to beat all of 8 to 10 similar ones, by a quarter. Tried on real sales of products without a campaign, that still happened to about 1 in 10, and the page says so. A softer rule (nine in ten) gave twice as many false hits.
+- No verdict when one day holds over half of a brand’s sales in a period: orders were probably recorded together.
+- YouTube videos get no tone. YouTube does not allow scores made from its data without its approval.
 - Sales & Stock keeps a row for each colour, and for some brands for each size. The app adds rows with the same name and price into one product. Another price is another product, because a campaign promises one price.
 - One campaign list: a workspace campaign is a planner campaign with an offer. Pages that existed before keep working when the switch is off.
 - A campaign keeps the data it began with, made up or real. Made-up ones are named `SAMPLE:` and marked on every page.

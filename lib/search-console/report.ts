@@ -90,6 +90,14 @@ export async function dailyQueries(projectId: number, first: string, last: strin
   return rows.map((row) => ({ ...row, clicks: Number(row.clicks), impressions: Number(row.impressions), position: row.position === null ? null : Number(row.position) }));
 }
 
+/** Searches with a name in them, per day. */
+export async function dailyNamed(projectId: number, name: string, first: string, last: string): Promise<{ day: string; clicks: number; impressions: number }[]> {
+  const rows = await (await getDb()).select({ day: searchTermDays.day, clicks: sql<number>`sum(${searchTermDays.clicks})`, impressions: sql<number>`sum(${searchTermDays.impressions})` })
+    .from(searchTermDays).innerJoin(searchTerms, eq(searchTerms.id, searchTermDays.termId))
+    .where(and(eq(searchTermDays.projectId, projectId), gte(searchTermDays.day, first), lte(searchTermDays.day, last), sql`strpos(lower(${searchTerms.query}), ${name.toLowerCase()}) > 0`)).groupBy(searchTermDays.day);
+  return rows.map(({ day, clicks, impressions }) => ({ day, clicks: Number(clicks), impressions: Number(impressions) }));
+}
+
 export type Pair = Compared & { termId: number; query: string; kind: Kind; page: string };
 /** Which pages searches found: for one search, one page, or all of them. */
 export async function pairs(projectId: number, window: Window, only: { termId?: number; page?: string } = {}): Promise<Pair[]> {

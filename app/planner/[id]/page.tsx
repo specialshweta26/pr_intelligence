@@ -15,19 +15,21 @@ import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { guideOf } from '@/lib/brand-guide';
 import { brandName } from '@/lib/brand-name';
 import { workspaceOf } from '@/lib/marketing/access';
+import { effectFor } from '@/lib/marketing/campaigns';
 import { FIELDS, fixedScope, GOALS, lines, resultDays, type Field, type Goal } from '@/lib/campaign-planner';
 import { sourcesOf } from '@/lib/campaign-content';
-import { against, coverageResults, MEASURES, nextTest, orderResults, placementResults, searchResults, type Cell, type ResultRow, type Span } from '@/lib/campaign-results';
+import { adResults, against, coverageResults, mentionResults, MEASURES, nextTest, orderResults, placementResults, searchResults, type Cell, type ResultRow, type Span } from '@/lib/campaign-results';
 import { aiStatus } from '@/lib/claude';
 import { getProjects } from '@/lib/data';
 import { getDb } from '@/lib/db';
-import { campaignContent, campaignPlans } from '@/lib/db/schema';
+import { campaignContent, campaignPlans, marketingCampaigns } from '@/lib/db/schema';
 import { getCampaignActivity, getCampaigns, getMediaContacts } from '@/lib/media-relations';
 import { intelligenceScope } from '@/lib/intelligence-scope';
 import { searchLink } from '@/lib/search-console/report';
 import { editorOf } from '@/lib/youtube/access';
 import { deletePlan, draftPlan, saveLesson, savePlan } from '../actions';
 import { ContentPlan } from '../content';
+import { DidItWork, NotYet } from '../did-it-work';
 import { pitchesHref, PrWork, type Activity } from '../pr-work';
 import { planState, TargetFields } from '../parts';
 
@@ -51,6 +53,8 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   const work = await workspaceOf(project.id);
   const pr = (await getCampaigns(project.id)).find(({ planId }) => planId === plan.id);
   const [activity, contacts] = await Promise.all([pr ? getCampaignActivity(project.id, pr.id) : { pitches: [], placements: [] }, getMediaContacts(project.id)]);
+  const [head] = await (await getDb()).select().from(marketingCampaigns).where(eq(marketingCampaigns.planId, plan.id));
+  const live = head?.dataMode === 'live' && work?.settings.enabled && work.actor.caps.size > 0 ? head : null;
   const people = [...new Map(contacts.map(({ contact }) => [contact.identity, { id: contact.id, name: contact.name, outlet: contact.outlet }])).values()];
   const prHref = pr ? pitchesHref(project.id, pr.id) : '';
   const today = intelligenceScope({ period: 'today' }).end;
@@ -73,7 +77,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           {href.startsWith('/') ? <Link href={href} className={link}>{text}</Link> : <a href={href} target="_blank" rel="noreferrer" className={link}>{text}</a>}</li>)}</ol></>}
     </Section>
 
-    {canEdit && <details className="panel p-4" open={!plan.startDate}><summary className="cursor-pointer text-sm font-semibold">Edit the brief, dates and targets</summary>
+    {canEdit && <details id="brief" className="panel scroll-mt-24 p-4" open={!plan.startDate}><summary className="cursor-pointer text-sm font-semibold">Edit the brief, dates and targets</summary>
       <RelationForm action={savePlan} label="Save" className="mt-3 grid gap-3 sm:grid-cols-4 [&>button]:w-fit">
         <Fragment key={plan.updatedAt.toISOString()}>
         <HiddenFields fields={ids} />
@@ -99,29 +103,34 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
     {pr && <PrWork activity={activity} href={prHref} />}
 
     {/* A new key each time: otherwise a save anywhere on the page is not shown until everything here is counted again, and sometimes not at all. */}
-    <Suspense key={randomUUID()} fallback={<div role="status" className="panel px-6 py-10 text-center text-sm text-slate-300">Counting before and after…</div>}><Results plan={plan} project={project} today={today} canEdit={canEdit} activity={activity} prHref={prHref} /></Suspense>
+    <Suspense key={randomUUID()} fallback={<div role="status" className="panel px-6 py-10 text-center text-sm text-slate-300">Counting before and after…</div>}><Results plan={plan} project={project} today={today} canEdit={canEdit} activity={activity} prHref={prHref} head={live} mayRead={work?.actor.caps.has('analyst') ?? false} /></Suspense>
     {canEdit && plan.startDate ? <Section title="What we learned" note="Used when the AI helps with this brand’s next campaigns."><RelationForm action={saveLesson} label="Save lesson" secondary className="space-y-2"><HiddenFields fields={ids} />
       <textarea key={plan.learned} name="learned" aria-label="What we learned" rows={3} maxLength={1500} defaultValue={plan.learned} className={fieldClass} /></RelationForm></Section>
       : plan.learned && <Section title="What we learned"><p className="whitespace-pre-line text-sm text-slate-300">{plan.learned}</p></Section>}
   </div>;
 }
 
-async function Results({ plan, project, today, canEdit, activity, prHref }: { activity: Activity; prHref: string; plan: Plan; project: Project; today: string; canEdit: boolean }) {
-  if (!plan.startDate || !plan.endDate) return <Section title="Before and after"><p className="text-sm text-slate-400">Add the first and last day of the campaign to measure it.</p></Section>;
+type Head = typeof marketingCampaigns.$inferSelect;
+async function Results({ plan, project, today, canEdit, activity, prHref, head, mayRead }: { head: Head | null; mayRead: boolean; activity: Activity; prHref: string; plan: Plan; project: Project; today: string; canEdit: boolean }) {
+  if (!plan.startDate || !plan.endDate) return head ? <NotYet start={null} href="#brief" /> : <Section title="Before and after"><p className="text-sm text-slate-400">Add the first and last day of the campaign to measure it.</p></Section>;
   const span = resultDays(plan.startDate, plan.endDate, today);
-  if (!span) return <Section title="Before and after"><p className="text-sm text-slate-400">Results start the day after {dayName(plan.startDate)}, the first day of the campaign.</p></Section>;
+  if (!span) return head ? <NotYet start={plan.startDate} href="#brief" /> : <Section title="Before and after"><p className="text-sm text-slate-400">Results start the day after {dayName(plan.startDate)}, the first day of the campaign.</p></Section>;
   const linkOf = (days: { start: string; end: string }, more: Record<string, string>) => searchLink('/search/queries', project.id, fixedScope({ brand: project.id, market: undefined }, days.start, days.end), more);
-  const [collected, search] = await Promise.all([coverageResults(project, plan.market, plan.focus, span, canEdit), searchResults(project.id, plan.focus, span, linkOf)]);
+  const name = head?.product.name;
+  const [collected, search, named, ads, judged] = await Promise.all([coverageResults(project, plan.market, plan.focus, span, canEdit), searchResults(project.id, plan.focus, span, linkOf, name),
+    name ? mentionResults(project, plan.market, name, span, canEdit) : null, canEdit ? adResults(project.id, span) : null, head ? effectFor({ plan, head, project }) : null]);
   // Beside all news about the brand, the part the team can show it earned.
-  const coverage = collected.flatMap((row) => row.key === 'news' ? [row, placementResults(activity, span, prHref)] : [row]);
+  const coverage = [...named ? [named] : [], ...collected.flatMap((row) => row.key === 'news' ? [row, placementResults(activity, span, prHref)] : [row])];
   const range = ({ start, end }: { start: string; end: string }) => start === end ? dayName(start) : `${dayName(start)} to ${dayName(end)}`;
-  return <Section title="Before and after" note={`${span.length} ${span.length === 1 ? 'day' : 'days'} each. Before: ${range(span.before)}. During: ${range(span.during)}${span.running ? ', so far' : ''}. After: ${span.after ? range(span.after) : span.running ? 'once the campaign has ended' : `ready on ${dayName(span.afterFrom)}`}.`}>
+  return <>{head && <DidItWork name={head.product.name} effect={judged?.effect ?? null} read={judged?.read ?? null} span={span} ids={{ projectId: project.id, id: plan.id }} mayRead={mayRead} />}
+  <Section title="Before and after" className={head ? 'mt-5' : ''} note={`${span.length} ${span.length === 1 ? 'day' : 'days'} each. Before: ${range(span.before)}. During: ${range(span.during)}${span.running ? ', so far' : ''}. After: ${span.after ? range(span.after) : span.running ? 'once the campaign has ended' : `ready on ${dayName(span.afterFrom)}`}.`}>
     <Table title="News, social and community" rows={coverage} span={span} targets={plan.targets} />
     {search ? <Table title="Google searches" rows={search} span={span} targets={plan.targets} /> : <p className="mt-5 text-sm text-slate-400">Google searches are not connected for {brandName(project.name)}. <Link href={`/search/setup?rs=1&brand=${project.id}`} className={link}>Connect</Link></p>}
+    {ads && <Table title="Ads" rows={[ads]} span={span} targets={{}} />}
     {canEdit ? <Suspense fallback={<p role="status" className="mt-5 text-sm text-slate-400">Reading orders. A long period can take a few minutes.</p>}><Orders project={project} span={span} today={today} plan={plan} rows={[...coverage, ...search ?? []]} /></Suspense>
       : <Next plan={plan} span={span} rows={[...coverage, ...search ?? []]} />}
     <p className="mt-5 text-xs text-slate-500">This shows what changed, not what caused it. Offers, seasons, matches, ads and news can move the same figures. When both figures are under 5 the change is called too few, because small numbers jump by chance.</p>
-  </Section>;
+  </Section></>;
 }
 
 async function Orders({ project, span, today, plan, rows }: { project: Project; span: Span; today: string; plan: Plan; rows: ResultRow[] }) {

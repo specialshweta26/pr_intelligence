@@ -35,6 +35,13 @@ const fake = (async (url: string | URL, init?: RequestInit) => {
   if (token !== 'Bearer ssa_right-key') return Response.json({ ok: false }, { status: 401 });
   if (pathname.endsWith('facets')) return Response.json({ facets: { brands: ['Lotto', 'Synth'] } });
   if (pathname.endsWith('locations')) return Response.json({ ok: true, newest: '2026-12-22' });
+  if (pathname.endsWith('artDaily')) {
+    const line = (date: string, article: string, qty: number, brand = 'Synth') => ({ date, article, qty, brand });
+    const all = [line('2026-12-10', 'X1', 30), line('2026-12-11', 'X1', 10), line('2026-12-12', 'X1', 60), line('2026-12-12', 'X1', 5, 'Lotto'), line('2026-12-13', 'X1', -2), line('2026-12-13', 'X2', 7)];
+    const [first, last] = [searchParams.get('from')!, searchParams.get('to')!];
+    const data = all.filter(({ date }) => date >= first && date <= last);
+    return Response.json({ builtAt: 1, totalRows: data.length, data });
+  }
   assert.equal(searchParams.get('exhd'), '0', 'sales at a high discount are not hidden');
   assert.deepEqual(searchParams.get('brand'), 'Synth,synth,SYNTH');
   // Two pages of stock. The time the data was loaded must not be taken for the day it was counted.
@@ -167,4 +174,44 @@ test('a campaign saved for one size still opens, and saving it again covers the 
   const saved = (await m.openCampaign(actor, plan.id))!;
   assert.deepEqual([saved.head!.brief.article, saved.head!.product.onHand], ['Z07', 700]);
   assert.doesNotMatch((await m.checkCampaign(saved, now)).issues.stock.map(({ text }) => text).join(' '), /one colour and size/);
+});
+
+test('sales before and during a campaign are read for one brand, and late data is refused', async () => {
+  const [project] = await db.insert(schema.projects).values({ name: 'Synthetic sales' }).returning();
+  await db.insert(schema.meta).values({ key: 'unused', value: 1 }).onConflictDoNothing();
+  const spans = { before: { start: '2026-12-10', end: '2026-12-11' }, during: { start: '2026-12-12', end: '2026-12-13' }, after: null };
+  await assert.rejects(s.readSales(project.id, spans, now, fake), /name Sales & Stock uses/);
+  const read = await s.readSales(one, spans, now, fake);
+  assert.deepEqual(read.sales, { X1: [40, 58, 0], X2: [0, 7, 0] }, 'another brand is left out and returns are taken off');
+  assert.deepEqual(read.peaks.map(({ day }) => day), ['2026-12-10', '2026-12-12']);
+  await assert.rejects(s.readSales(one, { ...spans, during: { start: '2026-12-12', end: '2026-12-14' } }, now, fake), /only up to 2026-12-13/);
+});
+
+test('the sales of a campaign are judged only for its present dates, without products that have a campaign too', async () => {
+  const { setMeta, getMeta } = await import('../lib/db');
+  const { effectKey } = await import('../lib/marketing/effect');
+  const { deleteCampaign } = await import('../lib/media-relations');
+  const [project] = await db.insert(schema.projects).values({ name: 'Synthetic effect', ownerId: owner }).returning();
+  const item = (n: number) => ({ article: `E${n}`, name: `Synthetic Shoe ${n}`, category: 'Shoes', image: null, price: 5000_00, cost: null, onHand: 300, reserved: 0, blocked: 0, weekly: 10, sizes: null, restricted: false, returnPct: null, asOf: now.toISOString() });
+  const rows = Array.from({ length: 11 }, (_, n) => item(n));
+  await setMeta(`marketing_products:${project.id}`, { products: rows, asOf: now.toISOString(), readAt: now.toISOString(), window: '' });
+  const actor: Actor = { userId: owner, projectId: project.id, caps: new Set(['creator', 'analyst', 'administrator']), via: 'app' };
+  await a.saveSettings(project.id, owner, { enabled: true, dataMode: 'live' });
+  const start = async (article: string) => {
+    const [plan] = await db.insert(schema.campaignPlans).values({ projectId: project.id, name: article, goal: 'sales', createdBy: owner }).returning();
+    await m.saveBrief(actor, plan.id, 0, { article, discountPct: 0, units: null, budget: 0, startDate: '2026-12-08', endDate: '2026-12-14', audience: { skipBoughtDays: 14, skipMessagedDays: 3, holdoutPct: 10, segmentId: null, segmentName: null } }, now);
+    return plan.id;
+  };
+  const [mine] = [await start('E0'), await start('E1')];
+  const open = async () => (await m.openCampaign(actor, mine))!;
+  assert.equal(await m.effectFor(await open(), now), null, 'nothing is shown before the sales are read');
+  const sales = Object.fromEntries(rows.map(({ article }, n) => [article, n ? [100, 100, 0] : [100, 200, 0]]));
+  await setMeta(effectKey(mine), { spans: { before: { start: '2026-12-01', end: '2026-12-07' }, during: { start: '2026-12-08', end: '2026-12-14' }, after: null }, sales, peaks: [], readAt: now.toISOString() });
+  const { effect } = (await m.effectFor(await open(), now))!;
+  assert.deepEqual([effect.verdict, effect.extra, effect.similar.length], ['better', 100, 9]);
+  assert.ok(!effect.similar.some(({ name }) => name === 'Synthetic Shoe 1'), 'a product with its own campaign is no yardstick');
+  await db.update(schema.campaignPlans).set({ startDate: '2026-12-09' }).where(eq(schema.campaignPlans.id, mine));
+  assert.equal(await m.effectFor(await open(), now), null, 'other dates need other sales');
+  await deleteCampaign((await open()).plan);
+  assert.equal(await getMeta(effectKey(mine)), null, 'the kept sales go with the campaign');
 });
