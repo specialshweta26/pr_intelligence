@@ -27,6 +27,7 @@ const IT: Record<string, string> = {
   // ── Navigazione
   'nav.overview': 'Panoramica',
   'nav.portfolio': 'Tutti i brand',
+  'nav.week': 'Settimana marketing',
   'nav.geo': 'Paesi e lingue',
   'nav.channels': 'Canali social',
   'nav.outlets': 'Testate',

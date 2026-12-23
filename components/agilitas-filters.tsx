@@ -101,7 +101,8 @@ export function AgilitasFilters({ brands, currentId, sources }: {
     else router.push(href);
   }
 
-  if (!enabled) return <div className="flex-1" />;
+  // The weekly page shows every brand for a week of its own.
+  if (!enabled || pathname === '/week') return <div className="flex-1" />;
   const custom = customOpen || scope.period === 'custom';
   return <section aria-label="Filters" className="panel min-w-0 flex-1 px-2 py-1.5">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">

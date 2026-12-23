@@ -11,6 +11,7 @@ real system. **Live-checked**: seen working with the real system.
 | --- | --- | --- |
 | Calculations: stock that can be sold, cover, extra stock, margin, extra profit | Done, tested | `lib/marketing/metrics.ts`, `products.ts`, `audience.ts` |
 | Switch per brand (off by default), roles, saved versions, sign-off, activity log | Done, tested | `lib/marketing/access.ts`, `workflow.ts`, `campaigns.ts` |
+| Marketing week: every brand’s orders, ads, searches, mentions, tone, best sellers and up to three actions from fixed rules | Done, tested, live-checked | `/week`, `lib/week.ts` |
 | Products to promote | Done. Reading Sales & Stock is live-checked for one brand; its figures still have to be compared with the source | `/planner/products` |
 | Offer and people | Simulated. Counting a real CDP segment: ready to connect, but the CDP refuses it today | `/planner/{id}/workspace` |
 | Segment names and estimated sizes from the CDP | Done, live-checked for one brand. Only segments limited to the brand can be chosen | same page |

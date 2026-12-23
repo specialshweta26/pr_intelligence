@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, Ear, Newspaper, BarChart3, Users,
+  CalendarCheck, LayoutDashboard, Ear, Newspaper, BarChart3, Users,
   Star, Bell, FileText, Settings, Activity, MessageSquareText, GitBranch,
   Diff, PenLine, MonitorPlay, Network, History, LayoutGrid, Lightbulb,
   MessageSquareQuote, IndianRupee, Award, Trophy, FileClock, BookOpen, LineChart,
@@ -44,6 +44,7 @@ export type NavSection = { section: string; key: string; collapsed?: boolean; li
 export const NAV: NavItem[] = [
   { section: 'Overview', key: 'nav.overview' },
   { href: '/portfolio', label: 'All brands', key: 'nav.portfolio', icon: LayoutGrid, primary: true, also: ['portfolio', 'compare brands', 'company'] },
+  { href: '/week', label: 'Marketing week', key: 'nav.week', icon: CalendarCheck, primary: true, also: ['weekly', 'marketing head', 'summary', 'actions', 'what to do', 'report'] },
   { href: '/', label: 'Brand overview', key: 'nav.brandOverview', icon: LayoutDashboard, primary: true },
   { href: '/themes', label: 'Themes & sentiment', key: 'nav.themes', icon: Shapes, primary: true, also: ['topics', 'tone', 'subjects'] },
   { href: '/markets', label: 'Country & language', key: 'nav.geo', icon: Globe2, primary: true, also: ['india', 'country', 'geography', 'region', 'language', 'hindi', 'market'] },
