@@ -143,16 +143,24 @@ export async function connectKey(projectId: number, key: string, projects: { id:
 }
 
 /** Counts the CDP may give besides orders. Never a path that returns people. */
-const COUNT_PATHS = ['/api/v1/activation/reach'] as const;
+const COUNT_PATHS = ['/api/v1/activation/reach', '/api/v1/audiences'] as const;
 /** One of the counts above, read with the brand's own key. Status 0: no key (body is false) or no answer (null). */
-export async function readCdp(projectId: number, path: (typeof COUNT_PATHS)[number], query: Record<string, string>, send: typeof fetch = fetch): Promise<{ status: number; body: unknown }> {
+export async function readCdp(projectId: number, path: (typeof COUNT_PATHS)[number], query: Record<string, string>, send: typeof fetch = fetch, patience = 30_000): Promise<{ status: number; body: unknown }> {
   if (!COUNT_PATHS.includes(path)) throw new Error('This CDP path is not allowed.');
   const saved = (await savedKeys())[projectId];
   if (!saved) return { status: 0, body: false };
   try {
-    const response = await send(`${CDP}${path}?${new URLSearchParams({ ...query, ...saved.brand && { brandId: saved.brand } })}`, { headers: { Authorization: `Bearer ${saved.key}`, Accept: 'application/json' }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(30_000) });
+    const response = await send(`${CDP}${path}?${new URLSearchParams({ ...query, ...saved.brand && { brandId: saved.brand } })}`, { headers: { Authorization: `Bearer ${saved.key}`, Accept: 'application/json' }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(patience) });
     return { status: response.status, body: response.ok ? await response.json().catch(() => null) : null };
   } catch { return { status: 0, body: null }; }
+}
+
+/** The CDP's id of a brand, or null when its key does not settle which one it is. */
+export async function cdpBrand(projectId: number, send: typeof fetch = fetch): Promise<string | null> {
+  const saved = (await savedKeys())[projectId];
+  if (!saved || saved.brand) return saved?.brand ?? null;
+  const covered = await brandsOf(saved.key, send);
+  return covered.length === 1 ? covered[0].id : null;
 }
 
 export async function disconnectBrand(projectId: number) {

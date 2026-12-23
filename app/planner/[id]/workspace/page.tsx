@@ -19,7 +19,7 @@ import { authorsOf, checkCampaign, decisionsOf, jobsOf, offerFacts, openCampaign
 import { IDEA_FIELDS } from '@/lib/marketing/ideas';
 import { hideSmall, rupees } from '@/lib/marketing/metrics';
 import { rankProducts, type Issue } from '@/lib/marketing/products';
-import { productsFor } from '@/lib/marketing/sources';
+import { productsFor, segmentsOf, SourceError, type Segment, type Segments } from '@/lib/marketing/sources';
 import { REVIEWS, STATUSES, type ReviewKind } from '@/lib/marketing/workflow';
 import { writeAll } from '../../actions';
 import { PieceCard } from '../../content';
@@ -79,6 +79,7 @@ async function Offer({ campaign, checked, actor, ids, sample }: Omit<Props, 'che
   const { rules } = settings;
   const canEdit = actor.caps.has('creator') && !locked(campaign);
   const people = brief?.audience ?? { ...rules, segmentId: null, segmentName: null };
+  const segments = sample || !canEdit ? null : await segmentsOf(ids.projectId).catch((error: unknown) => error instanceof SourceError ? error.message : 'The CDP could not be reached.');
   return <>
     {canEdit && (products.length ? <Section title="Product, offer and people" note={head ? 'Saving makes a new version. A campaign in review or approved goes back to draft.' : 'Choose what to promote to open the other steps.'}>
       <RelationForm action={saveOffer} label="Save" className="grid gap-3 sm:grid-cols-4 [&>button]:w-fit"><Fragment key={head?.version ?? 0}><HiddenFields fields={{ ...ids, version: head?.version ?? 0 }} />
@@ -91,7 +92,7 @@ async function Offer({ campaign, checked, actor, ids, sample }: Omit<Props, 'che
         <label className={label}>Held back to measure, %<input name="holdoutPct" inputMode="numeric" required defaultValue={people.holdoutPct} className={fieldClass} /></label>
         <label className={label}>Leave out buyers of the last, days<input name="skipBoughtDays" inputMode="numeric" required defaultValue={people.skipBoughtDays} className={fieldClass} /></label>
         <label className={label}>Leave out people messaged in the last, days<input name="skipMessagedDays" inputMode="numeric" required defaultValue={people.skipMessagedDays} className={fieldClass} /></label>
-        {!sample && <><label className={`${label} sm:col-span-2`}>Name of the CDP segment<input name="segmentName" maxLength={120} defaultValue={people.segmentName ?? ''} className={fieldClass} /></label><label className={`${label} sm:col-span-2`}>Its id in the CDP<input name="segmentId" maxLength={100} defaultValue={people.segmentId ?? ''} className={fieldClass} /></label></>}
+        {!sample && <SegmentFields list={segments} chosen={people} />}
       </Fragment></RelationForm></Section> : <Section title="No products yet"><p className="text-sm text-slate-300">Connect Sales & Stock in the <Link href={`/planner/setup?rs=1&brand=${ids.projectId}`} className={link}>workspace setup</Link>, or use made-up data there.</p></Section>)}
     {checked && head && <>
       <Section title="Can we afford this offer?" note={`${head.product.name}. Tax, cost of goods, delivery and payment are each taken off once.`}>
@@ -210,4 +211,20 @@ async function History({ id }: { id: number }) {
     <Section title="Versions" note="A saved version never changes."><ul className="space-y-1 text-sm text-slate-300">{versions.map((version) => <li key={version.id}>Version {version.version}, {stamp.format(version.createdAt)}{version.via === 'mcp' ? ', from a chat assistant' : ''}</li>)}</ul></Section>
     <Section title="Who did what"><ul className="space-y-1 text-sm text-slate-300">{log.map(({ entry, name }) => <li key={entry.id}><span className="text-slate-500">{stamp.format(entry.at)}</span> {name ?? 'Someone who left'}{entry.via === 'mcp' ? ' (chat assistant)' : ''}: {entry.action}{entry.detail ? `. ${entry.detail}` : ''}</li>)}</ul></Section>
   </>;
+}
+
+const sizeOf = ({ people, countedAt }: Segment) => people === null ? 'size not counted yet' : `about ${hideSmall(people)} people${countedAt ? `, counted ${dayName(new Date(Date.parse(countedAt) + 5.5 * 3_600_000).toISOString().slice(0, 10))}` : ''}`;
+/** Choose one of the brand's own CDP segments. Without any, the id can be entered by hand. */
+function SegmentFields({ list, chosen }: { list: Segments | string | null; chosen: { segmentId: string | null; segmentName: string | null } }) {
+  const { own, shared } = list && typeof list === 'object' ? list : { own: [], shared: [] };
+  const known = own.some(({ id }) => id === chosen.segmentId);
+  const byHand = <><label className={`${label} sm:col-span-2`}>Name of the CDP segment<input name="segmentName" maxLength={120} defaultValue={chosen.segmentName ?? ''} className={fieldClass} /></label><label className={`${label} sm:col-span-2`}>Its id in the CDP<input name="segmentId" maxLength={100} defaultValue={chosen.segmentId ?? ''} className={fieldClass} /></label></>;
+  return <div className="space-y-3 sm:col-span-4">
+    {own.length > 0 && <label className={label}>CDP segment<select name="segment" defaultValue={known ? chosen.segmentId! : ''} className={fieldClass}><option value="">{chosen.segmentId && !known ? chosen.segmentName || chosen.segmentId : 'Not chosen yet'}</option>{own.map((segment) => <option key={segment.id} value={segment.id}>{segment.name} ({sizeOf(segment)}{segment.published ? '' : ', draft'})</option>)}</select></label>}
+    {typeof list === 'string' && <p role="alert" className="text-xs text-amber-200">Segments could not be listed: {list}</p>}
+    {shared.length > 0 && <div className="rounded-lg border border-white/10 p-3 text-xs text-slate-400"><p>{own.length ? 'These CDP segments' : 'No CDP segment is limited to this brand yet. These'} hold customers of every brand, so they cannot be chosen here. In the CDP, open the segment and limit it to this brand, or make a copy that is.</p>
+      <ul className="mt-2 space-y-1">{shared.filter(({ people }) => people !== null).map((segment) => <li key={segment.id} className="text-slate-300">{segment.name}: {sizeOf(segment)}, all brands together</li>)}{shared.some(({ people }) => people === null) && <li>{shared.filter(({ people }) => people === null).length} more without a size</li>}</ul></div>}
+    {list && typeof list === 'object' && !own.length && !shared.length && <p className="text-xs text-slate-400">The CDP has no segment for this brand yet.</p>}
+    {known ? null : own.length ? <><input type="hidden" name="segmentId" value={chosen.segmentId ?? ''} /><input type="hidden" name="segmentName" value={chosen.segmentName ?? ''} /></> : <div className="grid gap-3 sm:grid-cols-4">{byHand}</div>}
+  </div>;
 }

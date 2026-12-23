@@ -13,6 +13,7 @@ real system. **Live-checked**: seen working with the real system.
 | Switch per brand (off by default), roles, saved versions, sign-off, activity log | Done, tested | `lib/marketing/access.ts`, `workflow.ts`, `campaigns.ts` |
 | Products to promote | Done. Reading Sales & Stock is live-checked for one brand; its figures still have to be compared with the source | `/planner/products` |
 | Offer and people | Simulated. Counting a real CDP segment: ready to connect, but the CDP refuses it today | `/planner/{id}/workspace` |
+| Segment names and estimated sizes from the CDP | Done, live-checked for one brand. Only segments limited to the brand can be chosen | same page |
 | Ideas and words, calendar, sign-off | Done | same page, and `/planner/calendar` |
 | Sending | Simulated only. There is no code that can reach a real person | `campaigns.ts` |
 | Results against the people held back | Simulated only | `campaigns.ts` |

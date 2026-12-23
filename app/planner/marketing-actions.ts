@@ -15,7 +15,7 @@ import { audit, pauseAll, saveSettings, workspaceOf } from '@/lib/marketing/acce
 import { addIdeaPieces, decide, dispatch, finish, MarketingError, move, offerFacts, openCampaign, PROBLEMS, sampleOptOuts, saveBrief, saveConcepts, saveSpent, schedule, settleJob, simulated, submit, type Problem } from '@/lib/marketing/campaigns';
 import { IDEA_FIELDS, IDEA_WRITER, parseIdeas, type Idea } from '@/lib/marketing/ideas';
 import { hideSmall, toMinor } from '@/lib/marketing/metrics';
-import { connectStock, disconnectStock, nameBrand, nameBrandAs, productsFor, readReach, readStock, SourceError, stockAccess } from '@/lib/marketing/sources';
+import { connectStock, disconnectStock, nameBrand, nameBrandAs, productsFor, readReach, readStock, segmentsOf, SourceError, stockAccess } from '@/lib/marketing/sources';
 import { makeToken, removeToken } from '@/lib/marketing/tokens';
 import { isCapability, isReview, REVIEWS } from '@/lib/marketing/workflow';
 import { adminUser } from '@/lib/youtube/access';
@@ -75,8 +75,15 @@ export async function saveOffer(_previous: Result | null, form: FormData): Promi
     if (skipBoughtDays == null || skipMessagedDays == null || version == null) return no('Fill in the days for people to leave out.');
     const amount = budget ? toMinor(budget) : 0;
     if (amount === null) return no('Enter the budget in rupees, such as 20,000.');
+    let [segmentId, segmentName] = [read(form, 'segmentId', 100) || null, read(form, 'segmentName', 120) || null];
+    const picked = read(form, 'segment', 100);
+    if (picked) {
+      const found = (await segmentsOf(actor.projectId)).own.find(({ id }) => id === picked);
+      if (!found) return no('That segment is no longer in the CDP for this brand. Reload the page and choose again.');
+      [segmentId, segmentName] = [found.id, found.name];
+    } else if (segmentId && settings.dataMode === 'live' && (await segmentsOf(actor.projectId).catch(() => null))?.shared.some(({ id }) => id === segmentId)) return no('That segment holds customers of every brand. Limit it to this brand in the CDP first.');
     const next = await saveBrief(actor, planId, version, { article: read(form, 'article'), discountPct: Math.round(discountPct ?? 0), units: units === null ? null : Math.round(units), budget: amount, startDate, endDate,
-      audience: { holdoutPct, skipBoughtDays: Math.round(skipBoughtDays), skipMessagedDays: Math.round(skipMessagedDays), segmentId: read(form, 'segmentId', 100) || null, segmentName: read(form, 'segmentName', 120) || null } });
+      audience: { holdoutPct, skipBoughtDays: Math.round(skipBoughtDays), skipMessagedDays: Math.round(skipMessagedDays), segmentId, segmentName } });
     return `Saved as version ${next}.${settings.rules.taxPct === null && settings.dataMode === 'live' ? ' Add the tax rate in Setup to see the margin.' : ''}`;
   });
 }

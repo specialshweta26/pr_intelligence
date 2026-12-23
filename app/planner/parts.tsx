@@ -52,7 +52,7 @@ export async function DataSources({ projectId, name, sample, mayStart, mayRead }
   const to = (path: string) => `${path}?rs=1&brand=${projectId}`;
   const rows: [string, string, React.ReactNode][] = [
     ['Sales & Stock', !stock.connected ? 'Not connected' : !live.readAt ? 'Connected, products not read yet' : sample ? 'Read, but this brand is set to made-up data' : 'In use', <>Stock, price, sales and cost on this page and in “Offer and people” of each campaign. <Link href={to('/planner/setup')} className={link}>Set up</Link></>],
-    ['Commerce CDP', cdp[projectId] ? 'Connected' : 'Not connected', <>First and last visit of each order, on <Link href={to('/attribution')} className={link}>Order attribution</Link>. Counts of people for a campaign wait for the CDP team. <Link href={to('/attribution/setup')} className={link}>Set up</Link></>],
+    ['Commerce CDP', cdp[projectId] ? 'Connected' : 'Not connected', <>First and last visit of each order, on <Link href={to('/attribution')} className={link}>Order attribution</Link>. Segment names and estimated sizes, in “Offer and people” of each campaign. The exact count of people with consent waits for the CDP team. <Link href={to('/attribution/setup')} className={link}>Set up</Link></>],
     ['News and social posts', 'Collected here', <>How much people talk about a product, on this page with real products.</>],
   ];
   return <Section title="Where the figures come from" note={sample ? `${name} shows made-up data now. Choose real products in the workspace setup once Sales & Stock is connected.` : undefined}>

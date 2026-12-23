@@ -1,4 +1,4 @@
-import { readCdp } from '@/lib/attribution';
+import { AttributionError, cdpBrand, readCdp } from '@/lib/attribution';
 import { matchBrand } from '@/lib/brand-name';
 import { decryptConnectorSecret, encryptConnectorSecret } from '@/lib/connector-credentials';
 import { getMeta, setMeta } from '@/lib/db';
@@ -162,6 +162,37 @@ export async function productsFor(projectId: number, mode: 'sample' | 'live', no
   const read = await getMeta<Read>(snapshot(projectId));
   const talk = await talkOf(projectId, read?.products.map(({ name }) => name) ?? [], now);
   return { products: read?.products.map((product) => ({ ...product, talk: talk.get(product.name) })) ?? [], asOf: read?.asOf ?? null, readAt: read?.readAt ?? null };
+}
+
+export type Segment = { id: string; name: string; published: boolean; /** The CDP's own estimate. Null when it has not counted yet. */ people: number | null; countedAt: string | null };
+/** `own` are limited to this brand. `shared` hold customers of every brand, so a brand's campaign must not use them. */
+export type Segments = { own: Segment[]; shared: Segment[] };
+/**
+ * The segments of a brand: names and estimated sizes, never people or rules. Only this brand's and those of no single brand are kept.
+ */
+export async function readSegments(projectId: number, send: typeof fetch = fetch): Promise<Segments> {
+  let brand: string | null;
+  try { brand = await cdpBrand(projectId, send); } catch (error) { throw new SourceError(error instanceof AttributionError ? error.message : 'The CDP could not be reached.'); }
+  const answer = await readCdp(projectId, '/api/v1/audiences', {}, send, 8_000);
+  if (answer.status === 0) throw new SourceError(answer.body === null ? 'The CDP could not be reached. Try again in a few minutes.' : 'Add this brand’s CDP key first.');
+  if (answer.status !== 200 || !Array.isArray(answer.body)) throw new SourceError(`The CDP did not give its segments (${answer.status}).`);
+  const result: Segments = { own: [], shared: [] };
+  for (const row of list(answer.body)) {
+    const [id, name, owner] = [text(row.id), text(row.name).trim().slice(0, 120), object(row.rules).brandId];
+    if (!id || !name || row.status === 'archived' || owner && owner !== brand) continue;
+    result[owner ? 'own' : 'shared'].push({ id, name, published: row.status === 'published', people: maybe(row.estimatedCount), countedAt: text(row.estimatedAt) || null });
+  }
+  return result;
+}
+const segments = new Map<number, { at: number; work: Promise<Segments> }>();
+/** The same, kept for five minutes so that opening a page seldom asks the CDP. */
+export function segmentsOf(projectId: number): Promise<Segments> {
+  const known = segments.get(projectId);
+  if (known && Date.now() - known.at < 5 * 60_000) return known.work;
+  const work = readSegments(projectId);
+  segments.set(projectId, { at: Date.now(), work });
+  work.catch(() => segments.delete(projectId));
+  return work;
 }
 
 type Reach = { yes: number; notAsked: number; no: number; noContact: number };

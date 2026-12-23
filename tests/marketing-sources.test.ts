@@ -74,6 +74,23 @@ test('the stock key is checked, kept encrypted, and products are read for one br
   assert.equal(asked.length, calls, 'opening a page asks nobody');
 });
 
+test('only segments limited to the brand can be chosen, and those of another brand are never shown', async () => {
+  const rows = [{ id: 's1', name: 'Loyal', status: 'published', estimatedCount: 1200, estimatedAt: '2026-12-22T22:17:04.360Z', rules: { brandId: 'b1', conditions: [{ field: 'secret-rule' }] } }, { id: 's2', name: 'Everyone', status: 'draft', estimatedCount: null, rules: {} },
+    { id: 's3', name: 'Other brand', status: 'published', estimatedCount: 9, rules: { brandId: 'b2' } }, { id: 's4', name: 'Old', status: 'archived', rules: { brandId: 'b1' } }];
+  let refused = false;
+  const cdp = (async (url: string | URL) => { const { pathname } = new URL(String(url));
+    if (pathname.endsWith('/brands')) return Response.json([{ id: 'b1', name: 'Synthetic one' }]);
+    if (pathname.endsWith('/audiences')) return refused ? Response.json({}, { status: 403 }) : Response.json(rows);
+    return Response.json({ totals: { orders: 0 }, first: [], last: [], stores: [{ shopDomain: 'one.example', orders: 0 }] }); }) as typeof fetch;
+  await assert.rejects(s.readSegments(one, cdp), /CDP key first/);
+  const { connectBrand, disconnectBrand } = await import('../lib/attribution');
+  await connectBrand(one, 'cdp-key-one', { send: cdp });
+  const found = await s.readSegments(one, cdp);
+  assert.deepEqual(found, { own: [{ id: 's1', name: 'Loyal', published: true, people: 1200, countedAt: '2026-12-22T22:17:04.360Z' }], shared: [{ id: 's2', name: 'Everyone', published: false, people: null, countedAt: null }] });
+  refused = true;
+  await assert.rejects(s.readSegments(one, cdp), /did not give its segments \(403\)/);
+  await disconnectBrand(one);
+});
 test('reach is not made up when the CDP refuses it', async () => {
   await assert.rejects(s.readReach(one, 'x', fake), /CDP key first/);
 });
