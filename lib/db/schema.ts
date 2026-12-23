@@ -1233,3 +1233,25 @@ export const searchTermPages = pgTable('search_term_pages', {
   impressions: doublePrecision('impressions').notNull(),
   position: doublePrecision('position').notNull(),
 }, (table) => [primaryKey({ columns: [table.projectId, table.day, table.termId, table.page] }), index('search_term_pages_term').on(table.termId)]);
+
+/** A campaign brief. `proof` keeps the figures as they were counted when the brief was made, each with its link. */
+export const campaignPlans = pgTable('campaign_plans', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  goal: text('goal').notNull(),
+  reason: text('reason').notNull().default(''),
+  proof: jsonb('proof').$type<{ text: string; href: string; source: string }[]>().notNull().default([]),
+  /** What the campaign is meant to move: a theme people discuss, or searches in Google. */
+  focus: jsonb('focus').$type<{ theme?: string; terms?: { id: number; query: string }[] }>().notNull().default({}),
+  audience: text('audience').notNull().default(''),
+  message: text('message').notNull().default(''),
+  channels: text('channels').notNull().default(''),
+  budget: text('budget').notNull().default(''),
+  market: text('market'),
+  startDate: date('start_date'),
+  endDate: date('end_date'),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('campaign_plans_project').on(table.projectId, table.createdAt)]);

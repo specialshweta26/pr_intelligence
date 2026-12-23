@@ -276,6 +276,15 @@ export const MIGRATIONS: Migration[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS search_term_pages_term ON search_term_pages (term_id)`,
   ] },
+  { version: 6, name: 'campaign planner', statements: [
+  `CREATE TABLE IF NOT EXISTS campaign_plans (
+    id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, goal TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '',
+    proof JSONB NOT NULL DEFAULT '[]'::jsonb, focus JSONB NOT NULL DEFAULT '{}'::jsonb, audience TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '',
+    channels TEXT NOT NULL DEFAULT '', budget TEXT NOT NULL DEFAULT '', market TEXT, start_date DATE, end_date DATE,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS campaign_plans_project ON campaign_plans (project_id, created_at)`,
+  ] },
 ];
 
 const checksum = (statements: string[]) => createHash('sha256').update(statements.join('\n;\n')).digest('hex').slice(0, 16);

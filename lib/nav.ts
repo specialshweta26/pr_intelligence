@@ -3,7 +3,7 @@ import {
   Star, Bell, FileText, Settings, Activity, MessageSquareText, GitBranch,
   Diff, PenLine, MonitorPlay, Network, History, LayoutGrid, Lightbulb,
   MessageSquareQuote, IndianRupee, Award, Trophy, FileClock, BookOpen, LineChart,
-  UserRound, Search, Shapes, Globe2, Share2, UploadCloud, Gauge, SearchCheck, FlaskConical, Podcast, PlugZap, Blocks,
+  UserRound, Search, Shapes, Globe2, Share2, UploadCloud, Gauge, SearchCheck, FlaskConical, Podcast, PlugZap, Blocks, Target,
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
@@ -49,6 +49,9 @@ export const NAV: NavItem[] = [
   { href: '/markets', label: 'Country & language', key: 'nav.geo', icon: Globe2, primary: true, also: ['india', 'country', 'geography', 'region', 'language', 'hindi', 'market'] },
   { href: '/intelligence/evidence', label: 'Evidence explorer', key: 'nav.evidenceExplorer', icon: SearchCheck, primary: true, also: ['source evidence', 'investigate'] },
   { href: '/alerts', label: 'Alerts', key: 'nav.alerts', icon: Bell, primary: true, also: ['spike', 'warning'] },
+
+  { section: 'Plan', key: 'nav.plan' },
+  { href: '/planner', label: 'Campaign planner', key: 'nav.planner', icon: Target, primary: true, also: ['campaign', 'brief', 'opportunities', 'ideas', 'before and after', 'results'] },
 
   { section: 'PR & media', key: 'nav.prSection' },
   { href: '/media/intelligence', label: 'PR Intelligence', key: 'nav.prIntelligence', icon: BarChart3, also: ['publications', 'editorial', 'press release', 'media coverage'] },

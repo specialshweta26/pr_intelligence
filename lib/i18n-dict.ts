@@ -88,6 +88,8 @@ const IT: Record<string, string> = {
   'nav.settings': 'Progetti',
   'nav.dataHealth': 'Salute dei dati',
   'nav.youtube': 'YouTube',
+  'nav.plan': 'Pianifica',
+  'nav.planner': 'Pianificatore di campagne',
   'nav.sales': 'Vendite',
   'nav.attribution': 'Attribuzione ordini',
   'nav.searchSection': 'Ricerca Google',

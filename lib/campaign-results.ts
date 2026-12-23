@@ -1,0 +1,87 @@
+import { AttributionError, connectedBrands, readAttribution } from '@/lib/attribution';
+import { changeOf, fixedScope, type Days, type Focus, type resultDays } from '@/lib/campaign-planner';
+import type { getProjects } from '@/lib/data';
+import { scopedContext } from '@/lib/intelligence-context';
+import { baselines, getBrandPulse } from '@/lib/intelligence-query';
+import { intelligenceHref } from '@/lib/intelligence-scope';
+import { netSentiment, rank, tally } from '@/lib/portfolio';
+import { dailyQueries, propertyOf } from '@/lib/search-console/report';
+import { themeLabel } from '@/lib/themes';
+
+type Project = Awaited<ReturnType<typeof getProjects>>[number];
+export type Span = NonNullable<ReturnType<typeof resultDays>>;
+export type Cell = { value: number | null; href?: string };
+/** One measure over the three spans. `after` is missing until it can be counted; `change` is null when a comparison would mislead. */
+export type ResultRow = { label: string; before: Cell; during: Cell; after: Cell | null; change: string | null; afterChange: string | null; note?: string };
+
+const row = (label: string, before: Cell, during: Cell, after: Cell | null, compared = true, note?: string): ResultRow => ({
+  label, before, during, after, note, change: compared ? changeOf(during.value, before.value) : null, afterChange: compared && after ? changeOf(after.value, before.value) : null,
+});
+
+/** What was published and said in each span. Comments are left out for anyone who may not read them. */
+export async function coverageResults(project: Project, market: string | null, focus: Focus, span: Span, mayReadAudience: boolean): Promise<ResultRow[]> {
+  const read = async (days: Days) => {
+    const context = await scopedContext(project, fixedScope({ brand: project.id, market: market ?? undefined }, days.start, days.end), mayReadAudience);
+    const [pulse, compared] = await Promise.all([getBrandPulse(context), baselines(context)]);
+    const sides = pulse.filter(({ section }) => section === 'side');
+    return { compared, side: (kind: string) => tally(sides.filter((entry) => entry.kind === kind)), all: tally(sides), theme: rank(pulse.filter(({ section, label }) => section === 'theme' && label === focus.theme)).at(0),
+      href: (filters: Record<string, string>) => intelligenceHref('/intelligence/evidence', context.scope, filters) };
+  };
+  const [before, during, after] = await Promise.all([read(span.before), read(span.during), span.after && read(span.after)]);
+  type Reading = Awaited<ReturnType<typeof read>>;
+  const make = (label: string, cell: (reading: Reading) => Cell, compared = during.compared.base) => row(label, cell(before), cell(during), after && cell(after), compared, compared ? undefined : 'the days before the campaign were not fully collected, so no change is shown.');
+  const side = (kind: string) => (reading: Reading): Cell => ({ value: reading.side(kind).items, href: reading.href({ kind }) });
+  const net = make('Net sentiment (−100 to +100)', (reading) => { const value = netSentiment(reading.all); return { value: value === null ? null : Math.round(value), href: reading.href({}) }; });
+  // Points, not a percentage: a score can be zero or below.
+  const points = (now: Cell | null) => net.change === null || now?.value == null || net.before.value === null ? null : `${now.value - net.before.value >= 0 ? '+' : ''}${now.value - net.before.value} points`;
+  return [
+    ...focus.theme ? [
+      make(`Items about ${themeLabel(focus.theme)}`, (reading) => ({ value: reading.theme?.items ?? 0, href: reading.href({ theme: focus.theme! }) })),
+      make(`Negative items about ${themeLabel(focus.theme)}`, (reading) => ({ value: reading.theme?.negative ?? 0, href: reading.href({ theme: focus.theme!, sentiment: 'negative' }) })),
+    ] : [],
+    make('News articles', side('article')), make('Social posts', side('post')), make('YouTube videos', side('video'), during.compared.video),
+    ...mayReadAudience ? [make('Instagram comments, tags and messages', side('audience'))] : [],
+    { ...net, change: points(net.during), afterChange: points(net.after) },
+  ];
+}
+
+const eachDay = ({ start, end }: Days) => Array.from({ length: Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1 }, (_, i) => new Date(Date.parse(start) + i * 86_400_000).toISOString().slice(0, 10));
+
+/** Google searches in each span, or null without Search Console. A span is counted only when Google has finished every day of it. */
+export async function searchResults(projectId: number, focus: Focus, span: Span, link: (days: Days, more: Record<string, string>) => string): Promise<ResultRow[] | null> {
+  const property = await propertyOf(projectId);
+  if (!property?.readAt) return null;
+  const ready = (days: Days) => eachDay(days).every((day) => day in property.days && property.finalDay !== null && day <= property.finalDay);
+  const last = (span.after ?? span.during).end;
+  const within = (days: Days) => ({ day }: { day: string }) => day >= days.start && day <= days.end;
+  const [kinds, ...terms] = await Promise.all([dailyQueries(projectId, span.before.start, last), ...(focus.terms ?? []).map(({ id }) => dailyQueries(projectId, span.before.start, last, id))]);
+  const make = (label: string, days: typeof kinds, key: 'impressions' | 'clicks', more: Record<string, string>) => {
+    const cell = (part: Days): Cell => ready(part) ? { value: Math.round(days.filter(within(part)).reduce((all, entry) => all + entry[key], 0)), href: link(part, more) } : { value: null };
+    const made = [cell(span.before), cell(span.during), span.after && cell(span.after)] as const;
+    return row(label, made[0], made[1], made[2], true, made.some((entry) => entry?.value === null) ? 'a dash means Google has not finished counting those days, or they were never read.' : undefined);
+  };
+  const brand = kinds.filter(({ key }) => key === 'brand');
+  return [
+    ...(focus.terms ?? []).map(({ id, query }, i) => make(`Impressions for “${query}”`, terms[i], 'impressions', { term: String(id) })),
+    make('Branded search impressions', brand, 'impressions', { kind: 'brand' }), make('Branded search clicks', brand, 'clicks', { kind: 'brand' }),
+  ];
+}
+
+/** Orders in each span from the CDP, a message when they cannot be read, or null when the brand has no key. */
+export async function orderResults(projectId: number, span: Span, today: string): Promise<{ rows: ResultRow[]; currency: string } | { issue: string } | null> {
+  if (!(projectId in await connectedBrands())) return null;
+  try {
+    // One after another: the CDP reads Shopify for each, and limits how often it can be asked.
+    const before = (await readAttribution(projectId, span.before, { today })).data;
+    const during = (await readAttribution(projectId, span.during, { today })).data;
+    const after = span.after && (await readAttribution(projectId, span.after, { today })).data;
+    const make = (label: string, key: 'orders' | 'newCustomers' | 'revenue') => {
+      const cell = (data: typeof before, days: Days): Cell => ({ value: Math.round(data.totals[key]), href: `/attribution?rs=1&brand=${projectId}&period=custom&start=${days.start}&end=${days.end}` });
+      return row(label, cell(before, span.before), cell(during, span.during), after && cell(after, span.after!));
+    };
+    return { currency: during.currency, rows: [make('Orders', 'orders'), make('New customers', 'newCustomers'), make(`Order value (${during.currency})`, 'revenue')] };
+  } catch (error) {
+    if (error instanceof AttributionError) return { issue: error.message };
+    throw error;
+  }
+}
