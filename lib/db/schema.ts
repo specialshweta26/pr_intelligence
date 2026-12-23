@@ -1,5 +1,5 @@
 import {
-  pgTable, serial, text, integer, real, jsonb, timestamp, date, boolean, primaryKey, doublePrecision, index, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
+  pgTable, serial, text, integer, real, jsonb, timestamp, date, boolean, primaryKey, doublePrecision, bigint, unique, index, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export type Engagement = {
@@ -1289,5 +1289,145 @@ export const campaignContent = pgTable('campaign_content', {
   approvedBy: integer('approved_by').references(() => users.id, { onDelete: 'set null' }),
   approvedAt: timestamp('approved_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Which of the campaign's two ideas it belongs to: 'A', 'B' or neither. */
+  concept: text('concept'),
+  updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('campaign_content_plan').on(table.planId, table.createdAt)]);
+
+// ---- Marketing workspace. Off for a brand until someone switches it on. ----
+export const marketingSettings = pgTable('marketing_settings', {
+  projectId: integer('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+  enabled: boolean('enabled').notNull().default(false),
+  /** 'sample' = made-up products, people and sales; 'live' = the connected sources. A campaign keeps the one it began with. */
+  dataMode: text('data_mode').$type<'sample' | 'live'>().notNull().default('sample'),
+  paused: boolean('paused').notNull().default(false),
+  rules: jsonb('rules').$type<Partial<import('@/lib/marketing/workflow').BrandRules>>().notNull().default({}),
+  updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const marketingMembers = pgTable('marketing_members', {
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  capabilities: jsonb('capabilities').$type<string[]>().notNull().default([]),
+}, (table) => [primaryKey({ columns: [table.projectId, table.userId] })]);
+
+export const marketingCampaigns = pgTable('marketing_campaigns', {
+  planId: integer('plan_id').primaryKey().references(() => campaignPlans.id, { onDelete: 'cascade' }),
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  dataMode: text('data_mode').$type<'sample' | 'live'>().notNull(),
+  status: text('status').$type<import('@/lib/marketing/workflow').Status>().notNull().default('draft'),
+  version: integer('version').notNull().default(0),
+  brief: jsonb('brief').$type<import('@/lib/marketing/workflow').Brief>().notNull(),
+  /** The product as it was when the brief was saved. */
+  product: jsonb('product').$type<import('@/lib/marketing/products').Product>().notNull(),
+  submittedBy: integer('submitted_by').references(() => users.id, { onDelete: 'set null' }),
+  submittedFingerprint: text('submitted_fingerprint'),
+  /** What the campaign really cost, in paise. Until someone enters it, the budget stands in. */
+  spent: bigint('spent', { mode: 'number' }),
+  updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('marketing_campaigns_project').on(table.projectId, table.status)]);
+
+/** What a campaign was at one moment. The database refuses changes to a saved version. */
+export const marketingVersions = pgTable('marketing_versions', {
+  id: serial('id').primaryKey(),
+  planId: integer('plan_id').notNull().references(() => marketingCampaigns.planId, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  snapshot: jsonb('snapshot').$type<Record<string, unknown>>().notNull(),
+  evidence: jsonb('evidence').$type<import('@/lib/marketing/workflow').Evidence[]>().notNull(),
+  calcVersion: text('calc_version').notNull(),
+  fingerprint: text('fingerprint').notNull(),
+  requestId: text('request_id'),
+  via: text('via').notNull().default('app'),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [unique('marketing_versions_plan_id_version_key').on(table.planId, table.version), unique('marketing_versions_plan_id_request_id_key').on(table.planId, table.requestId)]);
+
+export const marketingApprovals = pgTable('marketing_approvals', {
+  id: serial('id').primaryKey(),
+  planId: integer('plan_id').notNull().references(() => marketingCampaigns.planId, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  /** What exactly was approved. Another fingerprint means another campaign, so the approval no longer counts. */
+  fingerprint: text('fingerprint').notNull(),
+  kind: text('kind').$type<import('@/lib/marketing/workflow').ReviewKind>().notNull(),
+  approved: boolean('approved').notNull(),
+  reason: text('reason').notNull().default(''),
+  userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('marketing_approvals_plan').on(table.planId, table.fingerprint)]);
+
+export const marketingConcepts = pgTable('marketing_concepts', {
+  planId: integer('plan_id').notNull().references(() => marketingCampaigns.planId, { onDelete: 'cascade' }),
+  letter: text('letter').$type<'A' | 'B'>().notNull(),
+  name: text('name').notNull().default(''),
+  idea: text('idea').notNull().default(''),
+  imageBrief: text('image_brief').notNull().default(''),
+  videoBrief: text('video_brief').notNull().default(''),
+  /** Pictures and videos to use, and until when the brand may use them. */
+  assets: jsonb('assets').$type<{ ref: string; until: string | null }[]>().notNull().default([]),
+  byAi: boolean('by_ai').notNull().default(false),
+  updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [primaryKey({ columns: [table.planId, table.letter] })]);
+
+/** One batch of one message. It is written down before anything is handed over, and its key keeps it from going out twice. */
+export const marketingJobs = pgTable('marketing_jobs', {
+  id: serial('id').primaryKey(),
+  planId: integer('plan_id').notNull().references(() => marketingCampaigns.planId, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  channel: text('channel').notNull(),
+  day: date('day').notNull(),
+  variant: text('variant').$type<'A' | 'B'>().notNull(),
+  batch: integer('batch').notNull(),
+  state: text('state').$type<'planned' | 'sending' | 'sent' | 'unknown' | 'failed' | 'cancelled'>().notNull().default('planned'),
+  recipients: integer('recipients').notNull(),
+  sent: integer('sent').notNull().default(0),
+  skipped: integer('skipped').notNull().default(0),
+  failed: integer('failed').notNull().default(0),
+  tries: integer('tries').notNull().default(0),
+  provider: text('provider').notNull().default('simulated'),
+  providerRef: text('provider_ref'),
+  note: text('note'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [unique('marketing_jobs_plan_id_version_channel_day_variant_batch_key').on(table.planId, table.version, table.channel, table.day, table.variant, table.batch)]);
+
+/** Orders, sales postings, refunds and opt-outs of a campaign. The same message received twice is kept once. */
+export const marketingEvents = pgTable('marketing_events', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  planId: integer('plan_id').notNull().references(() => marketingCampaigns.planId, { onDelete: 'cascade' }),
+  source: text('source').notNull(),
+  externalId: text('external_id').notNull(),
+  kind: text('kind').$type<'order' | 'posting' | 'refund' | 'optout'>().notNull(),
+  orderRef: text('order_ref'),
+  grp: text('grp').$type<'A' | 'B' | 'holdout'>(),
+  net: bigint('net', { mode: 'number' }).notNull().default(0),
+  units: integer('units').notNull().default(0),
+  restocked: integer('restocked').notNull().default(0),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [unique('marketing_events_project_id_source_external_id_key').on(table.projectId, table.source, table.externalId), index('marketing_events_plan').on(table.planId, table.kind)]);
+
+export const marketingAudit = pgTable('marketing_audit', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  planId: integer('plan_id').references(() => campaignPlans.id, { onDelete: 'set null' }),
+  userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+  via: text('via').notNull().default('app'),
+  action: text('action').notNull(),
+  detail: text('detail').notNull().default(''),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('marketing_audit_plan').on(table.projectId, table.planId, table.at)]);
+
+/** A personal key for one person and one brand, for ChatGPT and similar apps. Only its hash is kept. */
+export const marketingTokens = pgTable('marketing_tokens', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  label: text('label').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+});

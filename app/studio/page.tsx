@@ -28,6 +28,7 @@ export default async function StudioPage() {
         title={t('page.studio.title', 'Content Studio')}
         subtitle="From a concept to content ready for every channel: generate the multi-format kit, explore alternative hooks and refine each draft by voice."
       />
+      <p className="mb-4 text-xs text-slate-400">For a quick post. Drafts are not saved here. For a campaign with an offer, two ideas to test and sign-off, use the <Link href={`/planner?rs=1&brand=${project.id}`} className="text-sky-300 hover:underline">Campaign planner</Link>.</p>
       {!project.brandVoice && (
         <p className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-300">
           Tip: set the “brand tone of voice” in{' '}

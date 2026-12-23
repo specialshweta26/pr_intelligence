@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import type { Result } from '@/app/youtube/actions';
-import { AttributionError, connectBrand, disconnectBrand } from '@/lib/attribution';
+import { AttributionError, connectKey, disconnectBrand } from '@/lib/attribution';
 import { brandName } from '@/lib/brand-name';
 import { getProjects } from '@/lib/data';
 import { adminUser } from '@/lib/youtube/access';
@@ -18,9 +18,13 @@ export async function saveKey(_prev: Result, form: FormData): Promise<Result> {
   const key = String(form.get('key') ?? '').trim().replace(/^Bearer\s+/i, '');
   if (!/^[\x21-\x7e]{8,4000}$/.test(key)) return { ok: false, msg: 'Paste the whole key, without spaces.' };
   try {
-    const stores = await connectBrand(project.id, key, { several: form.get('several') === 'on' });
+    const projects = (await getProjects()).map(({ id, name }) => ({ id, name: brandName(name) }));
+    const { connected, missing } = await connectKey(project.id, key, projects, { several: form.get('several') === 'on' });
     revalidatePath('/attribution', 'layout');
-    return { ok: true, msg: `Key saved, encrypted. ${brandName(project.name)} reads ${stores.join(', ')}.` };
+    const reads = connected.map(({ id, stores }) => `${projects.find((brand) => brand.id === id)?.name} reads ${stores.join(', ')}.`);
+    if (!connected.some(({ id }) => id === project.id)) reads.push(`${brandName(project.name)} is not connected: the key has no store for it.`);
+    if (missing.length) reads.push(`Not used: ${missing.join(', ')}.`);
+    return { ok: true, msg: `Key saved, encrypted. ${reads.join(' ')}` };
   } catch (error) {
     return { ok: false, msg: `Not saved. ${error instanceof AttributionError ? error.message : 'Try again.'}` };
   }

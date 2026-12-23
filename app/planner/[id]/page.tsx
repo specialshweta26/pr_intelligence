@@ -14,6 +14,7 @@ import { agilitasParams } from '@/lib/agilitas-scope';
 import { getAgilitasScope } from '@/lib/agilitas-scope-server';
 import { guideOf } from '@/lib/brand-guide';
 import { brandName } from '@/lib/brand-name';
+import { workspaceOf } from '@/lib/marketing/access';
 import { FIELDS, fixedScope, GOALS, lines, resultDays, type Field, type Goal } from '@/lib/campaign-planner';
 import { sourcesOf } from '@/lib/campaign-content';
 import { against, coverageResults, MEASURES, nextTest, orderResults, placementResults, searchResults, type Cell, type ResultRow, type Span } from '@/lib/campaign-results';
@@ -47,6 +48,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   if (scope?.brand && scope.brand !== project.id) redirect(`/planner?${agilitasParams(scope)}`);
   const name = brandName(project.name);
   const [canEdit, ai, provider, guide, pieces] = await Promise.all([editorOf(project.id).then(Boolean), aiStatus(), aiProvider(), guideOf(project), getDb().then((db) => db.select().from(campaignContent).where(eq(campaignContent.planId, plan.id)))]);
+  const work = await workspaceOf(project.id);
   const pr = (await getCampaigns(project.id)).find(({ planId }) => planId === plan.id);
   const [activity, contacts] = await Promise.all([pr ? getCampaignActivity(project.id, pr.id) : { pitches: [], placements: [] }, getMediaContacts(project.id)]);
   const people = [...new Map(contacts.map(({ contact }) => [contact.identity, { id: contact.id, name: contact.name, outlet: contact.outlet }])).values()];
@@ -60,7 +62,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
 
   return <div className="space-y-5">
     <PageHeader title={plan.name} subtitle={`${name} · ${GOALS[plan.goal as Goal]} · ${dates} · ${planState(plan, today)}`} />
-    <Link href={`/planner?rs=1&brand=${project.id}`} className={`text-sm ${link}`}>All campaigns</Link>
+    <p className="flex flex-wrap gap-x-5 text-sm"><Link href={`/planner?rs=1&brand=${project.id}`} className={link}>All campaigns</Link>{work?.settings.enabled && work.actor.caps.size > 0 && <Link href={`/planner/${plan.id}/workspace?rs=1&brand=${project.id}`} className={link}>Product, offer, ideas, sign-off and results</Link>}</p>
     <Section title="Brief" note={plan.reason || undefined} action={<CopyButton text={copy} />}>
       <div className="grid gap-5 lg:grid-cols-3">{fields.map((field) => { const written = lines(plan[field], plan.proof.length); return <div key={field}><h3 className="text-sm font-medium text-slate-200">{FIELDS[field]}</h3>
         {written.length ? <ul className="mt-2 space-y-2 text-sm text-slate-300">{written.map(({ text, proof }, i) => <li key={i}>{text} {proof.length ? proof.map((n) => <a key={n} href={`#source-${n}`} aria-label={`Source ${n}`} className={`mr-1 text-xs ${link}`}>[{n}]</a>)
@@ -93,7 +95,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       </div>
     </details>}
 
-    <ContentPlan outreach={pr ? { campaignId: pr.id, today, contacts: people, pitches: activity.pitches } : null} pieces={pieces} ids={ids} canEdit={canEdit} aiReady={ai.ready} rules={{ avoid: guide.avoid, sources: sourcesOf(plan, guide), names: [name] }} />
+    <ContentPlan outreach={pr ? { campaignId: pr.id, today, contacts: people, pitches: activity.pitches } : null} pieces={pieces.filter(({ concept }) => !concept)} ids={ids} canEdit={canEdit} aiReady={ai.ready} rules={{ avoid: guide.avoid, sources: sourcesOf(plan, guide), names: [name] }} />
     {pr && <PrWork activity={activity} href={prHref} />}
 
     {/* A new key each time: otherwise a save anywhere on the page is not shown until everything here is counted again, and sometimes not at all. */}

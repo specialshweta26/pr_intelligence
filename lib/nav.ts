@@ -51,7 +51,7 @@ export const NAV: NavItem[] = [
   { href: '/alerts', label: 'Alerts', key: 'nav.alerts', icon: Bell, primary: true, also: ['spike', 'warning'] },
 
   { section: 'Plan', key: 'nav.plan' },
-  { href: '/planner', label: 'Campaign planner', key: 'nav.planner', icon: Target, primary: true, also: ['campaign', 'brief', 'opportunities', 'ideas', 'before and after', 'results'] },
+  { href: '/planner', label: 'Campaign planner', key: 'nav.planner', icon: Target, primary: true, also: ['campaign', 'brief', 'opportunities', 'ideas', 'before and after', 'results', 'workspace setup', 'calendar', 'products', 'sales and stock key', 'ssa', 'cdp key', 'sign-off'] },
 
   { section: 'PR & media', key: 'nav.prSection' },
   { href: '/media/intelligence', label: 'PR Intelligence', key: 'nav.prIntelligence', icon: BarChart3, also: ['publications', 'editorial', 'press release', 'media coverage'] },

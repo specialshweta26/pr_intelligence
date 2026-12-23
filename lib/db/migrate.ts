@@ -304,6 +304,65 @@ export const MIGRATIONS: Migration[] = [
   `ALTER TABLE pr_pitches ADD COLUMN IF NOT EXISTS content_id INTEGER REFERENCES campaign_content(id) ON DELETE SET NULL`,
   `INSERT INTO pr_campaigns (project_id, plan_id, created_at) SELECT project_id, id, created_at FROM campaign_plans ON CONFLICT (plan_id) DO NOTHING`,
   ] },
+  // To go back: DROP the marketing_* tables, the function marketing_versions_fixed, and the two new columns of campaign_content. Nothing older reads them.
+  { version: 9, name: 'marketing workspace', statements: [
+  `CREATE TABLE IF NOT EXISTS marketing_settings (
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, enabled BOOLEAN NOT NULL DEFAULT false, data_mode TEXT NOT NULL DEFAULT 'sample' CHECK (data_mode IN ('sample', 'live')),
+    paused BOOLEAN NOT NULL DEFAULT false, rules JSONB NOT NULL DEFAULT '{}'::jsonb, updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS marketing_members (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, capabilities JSONB NOT NULL DEFAULT '[]'::jsonb,
+    PRIMARY KEY (project_id, user_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS marketing_campaigns (
+    plan_id INTEGER PRIMARY KEY REFERENCES campaign_plans(id) ON DELETE CASCADE, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, data_mode TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft', version INTEGER NOT NULL DEFAULT 0, brief JSONB NOT NULL, product JSONB NOT NULL, submitted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    submitted_fingerprint TEXT, spent BIGINT, updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS marketing_campaigns_project ON marketing_campaigns (project_id, status)`,
+  `CREATE TABLE IF NOT EXISTS marketing_versions (
+    id SERIAL PRIMARY KEY, plan_id INTEGER NOT NULL REFERENCES marketing_campaigns(plan_id) ON DELETE CASCADE, version INTEGER NOT NULL, snapshot JSONB NOT NULL, evidence JSONB NOT NULL,
+    calc_version TEXT NOT NULL, fingerprint TEXT NOT NULL, request_id TEXT, via TEXT NOT NULL DEFAULT 'app', created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (plan_id, version), UNIQUE (plan_id, request_id)
+  )`,
+  // A saved version never changes. Only the link to a deleted user may be cleared.
+  `CREATE OR REPLACE FUNCTION marketing_versions_fixed() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+    IF (NEW.plan_id, NEW.version, NEW.snapshot, NEW.evidence, NEW.calc_version, NEW.fingerprint) IS DISTINCT FROM (OLD.plan_id, OLD.version, OLD.snapshot, OLD.evidence, OLD.calc_version, OLD.fingerprint)
+    THEN RAISE EXCEPTION 'A saved campaign version cannot be changed'; END IF; RETURN NEW; END $$`,
+  `DROP TRIGGER IF EXISTS marketing_versions_fixed ON marketing_versions`,
+  `CREATE TRIGGER marketing_versions_fixed BEFORE UPDATE ON marketing_versions FOR EACH ROW EXECUTE FUNCTION marketing_versions_fixed()`,
+  `CREATE TABLE IF NOT EXISTS marketing_approvals (
+    id SERIAL PRIMARY KEY, plan_id INTEGER NOT NULL REFERENCES marketing_campaigns(plan_id) ON DELETE CASCADE, version INTEGER NOT NULL, fingerprint TEXT NOT NULL, kind TEXT NOT NULL, approved BOOLEAN NOT NULL,
+    reason TEXT NOT NULL DEFAULT '', user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS marketing_approvals_plan ON marketing_approvals (plan_id, fingerprint)`,
+  `CREATE TABLE IF NOT EXISTS marketing_concepts (
+    plan_id INTEGER NOT NULL REFERENCES marketing_campaigns(plan_id) ON DELETE CASCADE, letter TEXT NOT NULL CHECK (letter IN ('A', 'B')), name TEXT NOT NULL DEFAULT '', idea TEXT NOT NULL DEFAULT '',
+    image_brief TEXT NOT NULL DEFAULT '', video_brief TEXT NOT NULL DEFAULT '', assets JSONB NOT NULL DEFAULT '[]'::jsonb, by_ai BOOLEAN NOT NULL DEFAULT false,
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (plan_id, letter)
+  )`,
+  `CREATE TABLE IF NOT EXISTS marketing_jobs (
+    id SERIAL PRIMARY KEY, plan_id INTEGER NOT NULL REFERENCES marketing_campaigns(plan_id) ON DELETE CASCADE, version INTEGER NOT NULL, channel TEXT NOT NULL, day DATE NOT NULL, variant TEXT NOT NULL,
+    batch INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'planned', recipients INTEGER NOT NULL, sent INTEGER NOT NULL DEFAULT 0, skipped INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0,
+    tries INTEGER NOT NULL DEFAULT 0, provider TEXT NOT NULL DEFAULT 'simulated', provider_ref TEXT, note TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (plan_id, version, channel, day, variant, batch)
+  )`,
+  `CREATE TABLE IF NOT EXISTS marketing_events (
+    id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, plan_id INTEGER NOT NULL REFERENCES marketing_campaigns(plan_id) ON DELETE CASCADE, source TEXT NOT NULL,
+    external_id TEXT NOT NULL, kind TEXT NOT NULL, order_ref TEXT, grp TEXT, net BIGINT NOT NULL DEFAULT 0, units INTEGER NOT NULL DEFAULT 0, restocked INTEGER NOT NULL DEFAULT 0,
+    at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (project_id, source, external_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS marketing_events_plan ON marketing_events (plan_id, kind)`,
+  `CREATE TABLE IF NOT EXISTS marketing_audit (
+    id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, plan_id INTEGER REFERENCES campaign_plans(id) ON DELETE SET NULL, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    via TEXT NOT NULL DEFAULT 'app', action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS marketing_audit_plan ON marketing_audit (project_id, plan_id, at)`,
+  `CREATE TABLE IF NOT EXISTS marketing_tokens (
+    id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_hash TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), expires_at TIMESTAMPTZ NOT NULL, last_used_at TIMESTAMPTZ
+  )`,
+  `ALTER TABLE campaign_content ADD COLUMN IF NOT EXISTS concept TEXT, ADD COLUMN IF NOT EXISTS updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL`,
+  ] },
 ];
 
 const checksum = (statements: string[]) => createHash('sha256').update(statements.join('\n;\n')).digest('hex').slice(0, 16);

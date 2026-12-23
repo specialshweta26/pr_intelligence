@@ -34,15 +34,17 @@ export function madeUpOrders(from: string, to: string, perDay = 30): Order[] {
   return orders.toSorted((a, b) => a.at.localeCompare(b.at));
 }
 
-export type Fake = { keys: Record<string, string[]>; status?: number; asked: { key: string; query: Record<string, string> }[] };
+export type Fake = { keys: Record<string, string[]>; /** Brands of a shared key, with the stores of each. */ brands?: Record<string, { id: string; name: string; stores: string[] }[]>; status?: number; asked: { key: string; query: Record<string, string> }[] };
 export function fakeCdp(cdp: Fake): typeof fetch {
   return (async (url: string | URL | Request, init?: RequestInit) => {
     const key = new Headers(init?.headers).get('authorization')?.replace('Bearer ', '') ?? '';
-    const query = Object.fromEntries(new URL(String(url)).searchParams);
+    const { pathname, searchParams } = new URL(String(url));
+    if (pathname === '/api/v1/brands') return cdp.keys[key] ? Response.json((cdp.brands?.[key] ?? [{ id: key, name: 'Only' }]).map(({ id, name }) => ({ id, name }))) : new Response('{}', { status: 401 });
+    const query = Object.fromEntries(searchParams);
     cdp.asked.push({ key, query });
     if (cdp.status) return new Response('{"error":"x"}', { status: cdp.status });
     if (!cdp.keys[key]) return new Response('{"error":"Unauthorized"}', { status: 401 });
     const [from, to] = [query.from ?? '2026-12-22', query.to ?? '2026-12-22'];
-    return new Response(JSON.stringify(report(madeUpOrders(from, to), cdp.keys[key], from, to)));
+    return new Response(JSON.stringify(report(madeUpOrders(from, to), cdp.brands?.[key]?.find(({ id }) => id === query.brandId)?.stores ?? cdp.keys[key], from, to)));
   }) as typeof fetch;
 }

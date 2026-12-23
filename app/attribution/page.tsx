@@ -22,7 +22,7 @@ export default async function AttributionPage() {
   const head = <PageHeader title="Order attribution" subtitle={`Which visit first brought ${name}’s buyers, and which one led to the order.`} />;
   // The CDP shows orders and their value to owners and admins only, so this page does too.
   if (!await editorOf(project.id)) return <>{head}<EmptyState message="Only an admin or the brand’s owner can see orders and their value." /></>;
-  if (!(project.id in await connectedBrands())) return <>{head}<Message text={`Order attribution is not connected for ${name} yet. Its place is ready: add ${name}’s own CDP key.`} href={setup} action={`Connect ${name}`} /></>;
+  if (!(project.id in await connectedBrands())) return <>{head}<Message text={`Order attribution is not connected for ${name} yet. Its place is ready: add a CDP key that covers ${name}.`} href={setup} action={`Connect ${name}`} /></>;
   const today = intelligenceScope({ period: 'today' }).end;
   const days = attributionDays(scope, today);
   if (!days) return <>{head}<EmptyState message="These days are in the future." /></>;

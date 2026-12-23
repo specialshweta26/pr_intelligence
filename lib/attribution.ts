@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
+import { matchBrand } from '@/lib/brand-name';
 import { decryptConnectorSecret, encryptConnectorSecret } from '@/lib/connector-credentials';
 import { getMeta, setMeta } from '@/lib/db';
 
 // Orders by the visit that started and the visit that ended the journey, from the Commerce CDP.
 // The CDP reads Shopify and decides the channels; nothing is worked out again here.
-const ENDPOINT = 'https://cdp.agilitas.digital/api/v1/analytics/acquisition-2';
+const CDP = 'https://cdp.agilitas.digital';
+const ENDPOINT = `${CDP}/api/v1/analytics/acquisition-2`;
 const KEYS = 'cdp_keys_v1';
 /** The longest period the CDP answers for. */
 export const MAX_DAYS = 92;
@@ -61,7 +63,8 @@ export function parseAttribution(raw: unknown): Attribution {
   };
 }
 
-type Saved = Record<string, { key: string; stores: string[] }>;
+/** `brand`: the CDP's own id of the brand, kept when the key covers several, so that only this brand's orders are asked for. */
+type Saved = Record<string, { key: string; stores: string[]; brand?: string }>;
 async function savedKeys(): Promise<Saved> {
   const blob = await getMeta<string>(KEYS);
   try { return blob ? JSON.parse(decryptConnectorSecret(blob)) as Saved : {}; } catch { return {}; } // saved under another SESSION_SECRET: the key must be added again
@@ -102,6 +105,56 @@ export async function connectBrand(projectId: number, key: string, { several = f
   return domains;
 }
 
+/** The brands a key covers. Empty when the CDP does not say. */
+async function brandsOf(key: string, send: typeof fetch): Promise<{ id: string; name: string }[]> {
+  let response: Response;
+  try { response = await send(`${CDP}/api/v1/brands`, { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(30_000) }); }
+  catch { throw new AttributionError('temporary', 'The CDP could not be reached.'); }
+  if (response.status === 401) throw new AttributionError('key', 'The CDP refused the key. It may be mistyped, expired or revoked.');
+  if (response.status === 429) throw new AttributionError('limit', 'The CDP is being asked too often. Try again in a few minutes.');
+  if (response.status === 403 || response.status === 404) return []; // the report itself then says what is wrong
+  if (!response.ok) throw new AttributionError('temporary', `The CDP answered with error ${response.status}.`);
+  return list(await response.json().catch(() => null)).map(({ id, name }) => ({ id: text(id), name: text(name) })).filter(({ id, name }) => id && name);
+}
+
+/**
+ * Keep a key for the brand it was added to or, when it covers several brands, for each of them that is here under the same name.
+ * Every brand then asks for its own orders only. Nothing is saved unless each store belongs to one brand.
+ */
+export async function connectKey(projectId: number, key: string, projects: { id: number; name: string }[], { several = false, send = fetch }: { several?: boolean; send?: typeof fetch } = {}): Promise<{ connected: { id: number; stores: string[] }[]; missing: string[] }> {
+  const covered = await brandsOf(key, send);
+  if (covered.length < 2) return { connected: [{ id: projectId, stores: await connectBrand(projectId, key, { several, send }) }], missing: [] };
+  const pairs = projects.flatMap((project) => {
+    const brand = matchBrand(project.name, covered);
+    return brand ? [{ id: project.id, brand }] : [];
+  });
+  const twice = pairs.find(({ brand }, i) => pairs.findIndex((pair) => pair.brand.id === brand.id) !== i);
+  if (twice) throw new AttributionError('stores', `Two brands here have a name like ${twice.brand.name}, so it is not clear which one its orders belong to.`);
+  if (!pairs.length) throw new AttributionError('stores', `This key covers ${covered.map(({ name }) => name).join(', ')}, and no brand here has one of these names.`);
+  const read = await Promise.all(pairs.map(async ({ id, brand }) => ({ id, brand, stores: (await ask(key, { range: 'today', brandId: brand.id }, send)).stores.map(({ domain }) => domain) })));
+  const found = read.filter(({ stores }) => stores.length);
+  if (!found.length) throw new AttributionError('stores', 'This key reads no store.');
+  const saved = await savedKeys();
+  const owners = [...found.map(({ id, stores }) => ({ id, stores })), ...Object.entries(saved).filter(([id]) => !found.some((brand) => brand.id === Number(id))).map(([id, { stores }]) => ({ id: Number(id), stores }))];
+  const shared = found.flatMap(({ id, stores }) => stores.filter((domain) => owners.some((owner) => owner.id !== id && owner.stores.includes(domain))))[0];
+  if (shared) throw new AttributionError('stores', `${shared} would belong to two brands here, so their orders would be mixed.`);
+  await setMeta(KEYS, encryptConnectorSecret(JSON.stringify({ ...saved, ...Object.fromEntries(found.map(({ id, brand, stores }) => [id, { key, stores, brand: brand.id }])) })));
+  return { connected: found.map(({ id, stores }) => ({ id, stores })), missing: covered.filter(({ id }) => !found.some(({ brand }) => brand.id === id)).map(({ name }) => name) };
+}
+
+/** Counts the CDP may give besides orders. Never a path that returns people. */
+const COUNT_PATHS = ['/api/v1/activation/reach'] as const;
+/** One of the counts above, read with the brand's own key. Status 0: no key (body is false) or no answer (null). */
+export async function readCdp(projectId: number, path: (typeof COUNT_PATHS)[number], query: Record<string, string>, send: typeof fetch = fetch): Promise<{ status: number; body: unknown }> {
+  if (!COUNT_PATHS.includes(path)) throw new Error('This CDP path is not allowed.');
+  const saved = (await savedKeys())[projectId];
+  if (!saved) return { status: 0, body: false };
+  try {
+    const response = await send(`${CDP}${path}?${new URLSearchParams({ ...query, ...saved.brand && { brandId: saved.brand } })}`, { headers: { Authorization: `Bearer ${saved.key}`, Accept: 'application/json' }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(30_000) });
+    return { status: response.status, body: response.ok ? await response.json().catch(() => null) : null };
+  } catch { return { status: 0, body: null }; }
+}
+
 export async function disconnectBrand(projectId: number) {
   const { [projectId]: gone, ...rest } = await savedKeys();
   if (gone) await setMeta(KEYS, encryptConnectorSecret(JSON.stringify(rest)));
@@ -115,11 +168,11 @@ const running = new Map<string, Promise<Attribution>>();
 export async function readAttribution(projectId: number, { start, end }: { start: string; end: string }, { today, send = fetch }: { today: string; send?: typeof fetch }): Promise<Reading> {
   const saved = (await savedKeys())[projectId];
   if (!saved) throw new AttributionError('key', 'No key is saved for this brand.');
-  const id = [projectId, start, end, createHash('sha256').update(saved.key).digest('hex')].join(':');
+  const id = [projectId, saved.brand ?? '', start, end, createHash('sha256').update(saved.key).digest('hex')].join(':');
   const known = readings.get(id);
   if (known && Date.now() - known.at < (end >= today ? 10 : 60) * 60_000) return known;
   try {
-    const work = running.get(id) ?? ask(saved.key, { from: start, to: end }, send).finally(() => running.delete(id));
+    const work = running.get(id) ?? ask(saved.key, { from: start, to: end, ...saved.brand && { brandId: saved.brand } }, send).finally(() => running.delete(id));
     running.set(id, work);
     const data = await work;
     const extra = data.stores.filter(({ domain }) => !saved.stores.includes(domain));

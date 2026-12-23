@@ -10,13 +10,15 @@ import { CHANNELS, checksOf, isChannel, onlyFrom, parseParts, partsOf, sourcesOf
 import { MEASURES } from '@/lib/campaign-results';
 import { callClaudeDetailed, MODELS } from '@/lib/claude';
 import { getDb } from '@/lib/db';
-import { campaignContent, campaignPlans, projects } from '@/lib/db/schema';
+import { campaignContent, campaignPlans, marketingCampaigns, projects } from '@/lib/db/schema';
 import { cleanHeadline, externalUrl } from '@/lib/headline';
 import { deleteCampaign, insertCampaign } from '@/lib/media-relations';
 import { brandContext } from '@/lib/intelligence-context';
 import { getIntelligenceEvidence, type IntelligenceContext } from '@/lib/intelligence-query';
 import { intelligenceScope } from '@/lib/intelligence-scope';
 import { sourceLabel } from '@/lib/source-label';
+import { workspaceOf } from '@/lib/marketing/access';
+import { offerFacts, openCampaign } from '@/lib/marketing/campaigns';
 import { editorOf } from '@/lib/youtube/access';
 
 type Result = { ok: boolean; msg: string };
@@ -93,8 +95,21 @@ export async function startPlan(_previous: Result | null, form: FormData): Promi
   redirect(planHref(project.id, id));
 }
 
-async function planOf(form: FormData) {
-  const access = await editorOf(Number(form.get('projectId')));
+/** People given the creator role in the marketing workspace may write, though not change the plan itself or its budget. */
+async function creatorOf(projectId: number) {
+  const work = await workspaceOf(projectId);
+  return work?.settings.enabled && work.actor.caps.has('creator') ? { user: work.user, project: work.project } : null;
+}
+const FIXED: Result = { ok: false, msg: 'This campaign has started or ended in the workspace, so it can no longer be changed.' };
+/** What has gone out must stay as it was signed off. */
+async function isFixed(planId: number) {
+  const [head] = await (await getDb()).select({ status: marketingCampaigns.status }).from(marketingCampaigns).where(eq(marketingCampaigns.planId, planId));
+  return Boolean(head && ['running', 'paused', 'failed', 'completed'].includes(head.status));
+}
+
+async function planOf(form: FormData, writing = false) {
+  const projectId = Number(form.get('projectId'));
+  const access = await editorOf(projectId) ?? (writing ? await creatorOf(projectId) : null);
   const id = Number(form.get('id'));
   if (!access || !Number.isInteger(id)) return null;
   const db = await getDb();
@@ -106,6 +121,7 @@ async function planOf(form: FormData) {
 export async function savePlan(_previous: Result | null, form: FormData): Promise<Result> {
   const found = await planOf(form);
   if (!found) return noAccess;
+  if (await isFixed(found.plan.id)) return FIXED;
   const [name, goal, dates, targets] = [read(form, 'name', 160), read(form, 'goal', 20), datesOf(form), targetsOf(form)];
   if (!name || !isGoal(goal)) return { ok: false, msg: 'Add a name and choose a goal.' };
   if (typeof dates === 'string') return { ok: false, msg: dates };
@@ -119,6 +135,7 @@ export async function savePlan(_previous: Result | null, form: FormData): Promis
 export async function deletePlan(_previous: Result | null, form: FormData): Promise<Result> {
   const found = await planOf(form);
   if (!found) return noAccess;
+  if (await isFixed(found.plan.id)) return { ok: false, msg: 'This campaign has been sent in the workspace. Its record is kept.' };
   await deleteCampaign(found.plan);
   revalidatePath('/planner');
   revalidatePath('/media/campaigns');
@@ -139,6 +156,7 @@ Respond ONLY with JSON: {"audience":[{"text":"...","proof":[1]}],"message":[{"te
 export async function draftPlan(_previous: Result | null, form: FormData): Promise<Result> {
   const found = await planOf(form);
   if (!found) return noAccess;
+  if (await isFixed(found.plan.id)) return FIXED;
   const { plan, project } = found;
   if (!plan.proof.length) return { ok: false, msg: 'This brief has no facts for the AI to use.' };
   const name = brandName(project.name);
@@ -166,7 +184,7 @@ export async function saveLesson(_previous: Result | null, form: FormData): Prom
 
 /** A plan and one of its pieces, for someone who may change them. */
 async function pieceOf(form: FormData) {
-  const found = await planOf(form);
+  const found = await planOf(form, true);
   const pieceId = Number(form.get('pieceId'));
   if (!found || !Number.isInteger(pieceId)) return null;
   const mine = and(eq(campaignContent.id, pieceId), eq(campaignContent.planId, found.plan.id));
@@ -175,8 +193,9 @@ async function pieceOf(form: FormData) {
 }
 
 export async function addPiece(_previous: Result | null, form: FormData): Promise<Result> {
-  const found = await planOf(form);
+  const found = await planOf(form, true);
   if (!found) return noAccess;
+  if (await isFixed(found.plan.id)) return FIXED;
   const channel = read(form, 'channel', 20);
   if (!isChannel(channel)) return { ok: false, msg: 'Choose a channel.' };
   const have = await found.db.select({ id: campaignContent.id }).from(campaignContent).where(eq(campaignContent.planId, found.plan.id));
@@ -190,11 +209,12 @@ export async function addPiece(_previous: Result | null, form: FormData): Promis
 export async function savePiece(_previous: Result | null, form: FormData): Promise<Result> {
   const found = await pieceOf(form);
   if (!found) return noAccess;
+  if (await isFixed(found.plan.id)) return FIXED;
   const day = read(form, 'day', 10);
   if (day && !validDay(day)) return { ok: false, msg: 'Enter a valid day.' };
   const parts = Object.fromEntries(partsOf(found.piece.channel).map(([key, { max }]) => [key, read(form, `part_${key}`, max * 2)]));
   const same = partsOf(found.piece.channel).every(([key]) => (found.piece.parts[key] ?? '') === parts[key]);
-  await found.db.update(campaignContent).set({ parts, day: day || null, updatedAt: new Date(), ...same ? {} : { approvedAt: null, approvedBy: null } }).where(found.mine);
+  await found.db.update(campaignContent).set({ parts, day: day || null, updatedBy: found.user.id, updatedAt: new Date(), ...same ? {} : { approvedAt: null, approvedBy: null } }).where(found.mine);
   revalidatePath('/planner', 'layout');
   return { ok: true, msg: found.piece.approvedAt && !same ? 'Saved. It needs approval again, because the words changed.' : 'Saved.' };
 }
@@ -202,6 +222,7 @@ export async function savePiece(_previous: Result | null, form: FormData): Promi
 export async function removePiece(_previous: Result | null, form: FormData): Promise<Result> {
   const found = await pieceOf(form);
   if (!found) return noAccess;
+  if (await isFixed(found.plan.id)) return FIXED;
   await found.db.delete(campaignContent).where(found.mine);
   revalidatePath('/planner', 'layout');
   return { ok: true, msg: 'Removed.' };
@@ -211,6 +232,8 @@ export async function approvePiece(_previous: Result | null, form: FormData): Pr
   const found = await pieceOf(form);
   if (!found) return noAccess;
   const { piece, plan, project, user, db, mine } = found;
+  if (piece.concept) return { ok: false, msg: 'These words are signed off with the whole campaign, in the workspace.' };
+  if (!await editorOf(project.id)) return noAccess;
   if (piece.approvedAt) {
     await db.update(campaignContent).set({ approvedAt: null, approvedBy: null }).where(mine);
     revalidatePath('/planner', 'layout');
@@ -237,19 +260,22 @@ Rules:
 Respond ONLY with a JSON object that has exactly the requested keys, each a string.`;
 
 type Found = NonNullable<Awaited<ReturnType<typeof planOf>>>;
-async function write({ plan, project, db }: Found, piece: { id: number; channel: ChannelId; updatedAt: Date }): Promise<string | null> {
+async function write({ plan, project, user, db }: Found, piece: { id: number; channel: ChannelId; concept: string | null; updatedAt: Date }): Promise<string | null> {
   const [guide, past] = await Promise.all([guideOf(project), pastWork(project.id, plan.id, piece.channel)]);
   const { label, ask } = CHANNELS[piece.channel];
+  if (await isFixed(plan.id)) return FIXED.msg;
+  const campaign = piece.concept ? await openCampaign({ userId: user.id, projectId: project.id, caps: new Set(), via: 'app' }, plan.id) : null;
+  const idea = campaign?.concepts.find(({ letter }) => letter === piece.concept)?.idea;
   const { text, failure } = await callClaudeDetailed(MODELS.sonnet, 'campaign_content', WRITER, JSON.stringify({
     write: `${label}: ${ask}`, keys: Object.fromEntries(partsOf(piece.channel).map(([key, part]) => [key, `${part.label}, at most ${part.max} characters`])), brand: brandName(project.name), brandGuide: filled(guide),
     campaign: { name: plan.name, goal: plan.goal, why: plan.reason, audience: plan.audience, message: plan.message, dates: plan.startDate ? `${plan.startDate} to ${plan.endDate}` : undefined },
-    facts: plan.proof.map(({ text }) => text), lessons: past.lessons, approvedBefore: past.approved,
+    idea: idea || undefined, facts: [...plan.proof.map(({ text }) => text), ...campaign ? offerFacts(campaign) : []], lessons: past.lessons, approvedBefore: past.approved,
   }), 2000, true);
   if (!text) return failure?.message ?? 'The AI did not answer.';
   const parts = parseParts(piece.channel, text);
   if (!parts) return 'The AI’s answer could not be used. Try again.';
   // Someone may have written in it while the AI was at work: their words win.
-  const done = await db.update(campaignContent).set({ parts, byAi: true, approvedAt: null, approvedBy: null, updatedAt: new Date() }).where(and(eq(campaignContent.id, piece.id), eq(campaignContent.updatedAt, piece.updatedAt))).returning({ id: campaignContent.id });
+  const done = await db.update(campaignContent).set({ parts, byAi: true, updatedBy: user.id, approvedAt: null, approvedBy: null, updatedAt: new Date() }).where(and(eq(campaignContent.id, piece.id), eq(campaignContent.updatedAt, piece.updatedAt))).returning({ id: campaignContent.id });
   return done.length ? null : 'It was changed meanwhile, so the AI’s text was not used.';
 }
 
@@ -264,7 +290,7 @@ export async function writePiece(_previous: Result | null, form: FormData): Prom
 const isEmpty = (parts: Record<string, string>) => !Object.values(parts).some(Boolean);
 /** Write the pieces that have no words yet, up to six at once and two at a time. */
 export async function writeAll(_previous: Result | null, form: FormData): Promise<Result> {
-  const found = await planOf(form);
+  const found = await planOf(form, true);
   if (!found) return noAccess;
   const empty = (await found.db.select().from(campaignContent).where(eq(campaignContent.planId, found.plan.id)).orderBy(asc(campaignContent.id))).filter(({ parts }) => isEmpty(parts));
   const todo = empty.flatMap((piece) => isChannel(piece.channel) ? [{ ...piece, channel: piece.channel }] : []).slice(0, 6);

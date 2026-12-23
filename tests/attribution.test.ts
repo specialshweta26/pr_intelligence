@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
-import { attributionDays, AttributionError, connectBrand, connectedBrands, disconnectBrand, parseAttribution, readAttribution } from '../lib/attribution';
+import { attributionDays, AttributionError, connectBrand, connectedBrands, connectKey, disconnectBrand, parseAttribution, readAttribution } from '../lib/attribution';
 import { getMeta } from '../lib/db';
 import { fakeCdp, madeUpOrders, report, type Fake } from './attribution-fake';
 
@@ -58,4 +58,25 @@ test('each brand reads with its own key and never another brand’s store', asyn
   }
   await disconnectBrand(1);
   await assert.rejects(readAttribution(1, days, today), refuses('key'), 'a removed key leaves nothing readable');
+});
+
+test('one key serves several brands, and each still reads its own store only', async () => {
+  for (const id of [1, 2, 3]) await disconnectBrand(id);
+  const all = ['one.example', 'two.example', 'three.example'];
+  const cdp: Fake = { asked: [], keys: { shared: all, old: all, single: ['kit.example'], leaky: all }, brands: {
+    shared: [{ id: 'b1', name: 'One8', stores: ['one.example'] }, { id: 'b2', name: 'Lotto', stores: ['two.example'] }, { id: 'b3', name: 'Elsewhere', stores: ['three.example'] }],
+    leaky: [{ id: 'b1', name: 'One8', stores: all }, { id: 'b2', name: 'Lotto', stores: all }] } };
+  const send = fakeCdp(cdp);
+  const projects = [{ id: 1, name: 'one8' }, { id: 2, name: 'Lotto India' }, { id: 3, name: 'THE:KIT' }];
+  await connectBrand(1, 'old', { several: true, send });
+  await assert.rejects(connectBrand(2, 'shared', { send }), refuses('stores', /another brand/));
+  await assert.rejects(connectKey(2, 'leaky', projects, { send, several: true }), refuses('stores', /two brands/), 'a CDP that ignores the brand is caught');
+  await assert.rejects(connectKey(2, 'shared', [projects[2]], { send }), refuses('stores', /no brand here/));
+  await assert.rejects(connectKey(2, 'shared', [...projects, { id: 4, name: 'Lotto Sport' }], { send }), refuses('stores', /not clear/));
+  assert.deepEqual(await connectedBrands(), { 1: all }, 'a refused key changes nothing');
+  assert.deepEqual(await connectKey(2, 'shared', projects, { send }), { connected: [{ id: 1, stores: ['one.example'] }, { id: 2, stores: ['two.example'] }], missing: ['Elsewhere'] });
+  const reading = await readAttribution(2, { start: '2026-12-20', end: '2026-12-21' }, { today: '2026-12-22', send });
+  assert.deepEqual([cdp.asked.at(-1)?.query.brandId, reading.data.stores.map(({ domain }) => domain)], ['b2', ['two.example']]);
+  assert.deepEqual((await connectKey(3, 'single', projects, { send })).connected, [{ id: 3, stores: ['kit.example'] }], 'a key for one brand stays with the brand it was added to');
+  await assert.rejects(connectKey(3, 'wrong', projects, { send }), refuses('key'));
 });

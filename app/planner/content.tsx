@@ -29,7 +29,8 @@ export function ContentPlan({ pieces, ids, rules, canEdit, aiReady, outreach }: 
   </Section>;
 }
 
-function PieceCard({ piece, ids, rules, canEdit, aiReady, outreach }: { outreach: Outreach | null; piece: Piece & { channel: ChannelId }; ids: { projectId: number; id: number }; rules: Rules; canEdit: boolean; aiReady: boolean }) {
+/** `whole`: the words are signed off with the whole campaign, so the piece has no approval of its own. */
+export function PieceCard({ piece, ids, rules, canEdit, aiReady, outreach, whole = false }: { whole?: boolean; outreach: Outreach | null; piece: Piece & { channel: ChannelId }; ids: { projectId: number; id: number }; rules: Rules; canEdit: boolean; aiReady: boolean }) {
   const { label } = CHANNELS[piece.channel];
   const parts = partsOf(piece.channel);
   const written = Object.values(piece.parts).some(Boolean);
@@ -44,7 +45,7 @@ function PieceCard({ piece, ids, rules, canEdit, aiReady, outreach }: { outreach
     {piece.channel === 'pitch' && outreach && <SentTo piece={piece} projectId={ids.projectId} outreach={outreach} canEdit={canEdit} />}
     {canEdit && <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-2">
       {/* A new form for new words, so an old “Approved” message does not stay beside them. */}
-      {written && <RelationForm key={piece.updatedAt.toISOString()} action={approvePiece} label={piece.approvedAt ? 'Take back approval' : 'Approve'} secondary className="space-y-1"><HiddenFields fields={fields} /></RelationForm>}
+      {written && !whole && <RelationForm key={piece.updatedAt.toISOString()} action={approvePiece} label={piece.approvedAt ? 'Take back approval' : 'Approve'} secondary className="space-y-1"><HiddenFields fields={fields} /></RelationForm>}
       {aiReady && !written && <RelationForm action={writePiece} label="Write with AI" secondary className="space-y-1"><HiddenFields fields={fields} /></RelationForm>}
       <details className="min-w-0 flex-1 basis-full text-sm" open={false}><summary className="cursor-pointer text-xs text-slate-400">{written ? 'Edit' : 'Write it yourself, or change the day'}</summary>
         <RelationForm action={savePiece} label="Save" secondary className="mt-2 space-y-3"><Fragment key={piece.updatedAt.toISOString()}><HiddenFields fields={fields} />
