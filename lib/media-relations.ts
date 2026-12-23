@@ -1,9 +1,9 @@
 import { getAgilitasScope, agilitasMentionWhere } from '@/lib/agilitas-scope-server';
-import { and, asc, desc, eq, gte, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
 import { coverageUrl } from '@/lib/brand-events';
 import { getBrandEvents, type ListeningFilters } from '@/lib/data';
-import { getDb } from '@/lib/db';
-import { mediaListContacts, mediaLists, mentions, prCampaigns, prPitches, prPlacements } from '@/lib/db/schema';
+import { getDb, type DB } from '@/lib/db';
+import { campaignContent, campaignPlans, mediaListContacts, mediaLists, mentions, prCampaigns, prPitches, prPlacements } from '@/lib/db/schema';
 import { isPressRelease, nonEditorialSources, publicationName } from '@/lib/pr-intelligence';
 import type { CoverageReview } from '@/lib/coverage-decision';
 import { fold } from '@/lib/query-plan';
@@ -93,9 +93,56 @@ export async function getMediaContacts(projectId: number, listId?: number) {
   return rows;
 }
 
+/** Every campaign outreach can be logged for, named by its planner campaign when it has one. */
 export async function getCampaigns(projectId: number) {
   const db = await getDb();
-  return db.select().from(prCampaigns).where(eq(prCampaigns.projectId, projectId)).orderBy(desc(prCampaigns.createdAt));
+  return db.select({
+    id: prCampaigns.id, planId: prCampaigns.planId, createdAt: prCampaigns.createdAt, name: sql<string>`coalesce(${campaignPlans.name}, ${prCampaigns.name}, 'Campaign')`,
+    objective: sql<string | null>`coalesce(${campaignPlans.reason}, ${prCampaigns.objective})`,
+  }).from(prCampaigns).leftJoin(campaignPlans, eq(campaignPlans.id, prCampaigns.planId)).where(eq(prCampaigns.projectId, projectId)).orderBy(desc(prCampaigns.createdAt), desc(prCampaigns.id));
+}
+
+type Tx = Parameters<Parameters<DB['transaction']>[0]>[0];
+/** Create a planner campaign together with the place its pitches and placements are logged. */
+export async function insertCampaign(tx: Tx, values: typeof campaignPlans.$inferInsert) {
+  const [plan] = await tx.insert(campaignPlans).values(values).returning({ id: campaignPlans.id });
+  const [pr] = await tx.insert(prCampaigns).values({ projectId: values.projectId, planId: plan.id }).returning({ id: prCampaigns.id });
+  return { planId: plan.id, prId: pr.id };
+}
+
+/** Put a campaign that was only logged on Pitches & placements into the planner. Its pitches and placements stay as they are. */
+export async function adoptCampaign(projectId: number, campaignId: number, goal: string, userId: number) {
+  return (await getDb()).transaction(async (tx) => {
+    const [campaign] = await tx.select().from(prCampaigns).where(and(eq(prCampaigns.id, campaignId), eq(prCampaigns.projectId, projectId), isNull(prCampaigns.planId))).for('update');
+    if (!campaign) return null;
+    const [plan] = await tx.insert(campaignPlans).values({ projectId, name: campaign.name ?? 'Campaign', goal, reason: campaign.objective ?? '', createdBy: userId }).returning({ id: campaignPlans.id });
+    await tx.update(prCampaigns).set({ planId: plan.id, name: null }).where(eq(prCampaigns.id, campaign.id));
+    return plan.id;
+  });
+}
+
+/** Delete a planner campaign. Logged pitches and placements are a record of real work, so they stay under the campaign's name. */
+export async function deleteCampaign(plan: { id: number; projectId: number; name: string; reason: string }) {
+  await (await getDb()).transaction(async (tx) => {
+    const [campaign] = await tx.select().from(prCampaigns).where(eq(prCampaigns.planId, plan.id)).for('update');
+    if (campaign) {
+      const mine = eq(prCampaigns.id, campaign.id);
+      const [[pitch], [placement]] = [await tx.select({ id: prPitches.id }).from(prPitches).where(eq(prPitches.campaignId, campaign.id)).limit(1), await tx.select({ id: prPlacements.id }).from(prPlacements).where(eq(prPlacements.campaignId, campaign.id)).limit(1)];
+      if (!pitch && !placement) await tx.delete(prCampaigns).where(mine);
+      else {
+        const [taken] = await tx.select({ id: prCampaigns.id }).from(prCampaigns).where(and(eq(prCampaigns.projectId, plan.projectId), sql`lower(${prCampaigns.name}) = lower(${plan.name})`)).limit(1);
+        await tx.update(prCampaigns).set({ planId: null, name: taken ? `${plan.name} (${plan.id})` : plan.name, objective: plan.reason || null }).where(mine);
+      }
+    }
+    await tx.delete(campaignPlans).where(eq(campaignPlans.id, plan.id));
+  });
+}
+
+/** The subject of an approved pitch written for this campaign, or null. */
+export async function approvedPitch(campaignId: number, contentId: number) {
+  const [piece] = await (await getDb()).select({ parts: campaignContent.parts }).from(campaignContent).innerJoin(prCampaigns, eq(prCampaigns.planId, campaignContent.planId))
+    .where(and(eq(prCampaigns.id, campaignId), eq(campaignContent.id, contentId), eq(campaignContent.channel, 'pitch'), isNotNull(campaignContent.approvedAt)));
+  return piece?.parts.subject || null;
 }
 
 export async function getCampaignActivity(projectId: number, campaignId: number) {

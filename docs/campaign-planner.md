@@ -54,6 +54,15 @@ Writing with AI sends the brief, its sources, the brand guide, lessons and up to
 Pasted guidelines are sorted into the empty fields by AI. A line that uses any word the pasted text does not is thrown away, so nothing is invented. The tone of
 voice is the same field as in Settings, so Content Studio uses it too.
 
+## Pitches and placements
+
+Every planner campaign has one row in `pr_campaigns`, where its pitches and confirmed articles are logged on `/media/campaigns`. The row takes its name from the
+planner, so a rename shows in both places. An approved pitch can be logged from the campaign; the app does not send it. A campaign made before the two were
+connected, or by someone who may not change the planner, is marked “Not in the planner” and can be added by the brand’s owner or an admin.
+
+Deleting a planner campaign keeps its logged pitches and placements. “Confirmed placements” counts articles by the day they were published in India, and has no
+figure until something is logged.
+
 ## Before and after
 
 All three spans have the same number of days, and only days that are over count. “After” appears once as many days have passed as the campaign lasted.

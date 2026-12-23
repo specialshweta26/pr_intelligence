@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { avoided, CHANNELS, checksOf, onlyFrom, parseParts, sourcesOf } from '../lib/campaign-content';
 import { compareSides } from '../lib/campaign-research';
-import { against, nextTest, type ResultRow } from '../lib/campaign-results';
+import { against, nextTest, placementResults, type ResultRow } from '../lib/campaign-results';
 import type { BrandPulseRow } from '../lib/intelligence-query';
 import { rank } from '../lib/portfolio';
 
@@ -73,4 +73,61 @@ test('a brand learns from its own earlier campaigns only, and its guide keeps on
   await saveGuide(acme.id, null as never, { ...guide, avoid: 'cheap\nfree' });
   assert.equal((await guideOf(acme)).avoid, 'cheap\nfree');
   assert.equal((await guideOf(other)).avoid, '');
+});
+
+test('confirmed placements are counted by Indian day, and nothing logged is not a zero', () => {
+  const span = { length: 2, before: { start: '2026-12-01', end: '2026-12-02' }, during: { start: '2026-12-03', end: '2026-12-04' }, after: null, afterFrom: '2026-12-07', running: false } as never;
+  const at = (publishedAt: string) => ({ publishedAt: new Date(publishedAt) });
+  const row = placementResults({ pitches: [], placements: [at('2026-12-02T19:00:00Z'), at('2026-12-04T18:00:00Z'), at('2026-12-04T19:00:00Z')] }, span, '/x');
+  assert.deepEqual([row.before.value, row.during.value, row.after, row.change], [0, 2, null, null]);
+  assert.equal(placementResults({ pitches: [], placements: [] }, span, '/x').during.value, null);
+  assert.equal(placementResults({ pitches: [{}], placements: [] }, span, '/x').during.value, 0);
+});
+
+test('a planner campaign and its outreach are one campaign, and deleting it keeps the logged work', async () => {
+  const { eq } = await import('drizzle-orm');
+  const { getDb } = await import('../lib/db');
+  const { campaignContent, campaignPlans, prCampaigns, prPitches, projects, users } = await import('../lib/db/schema');
+  const { adoptCampaign, approvedPitch, deleteCampaign, getCampaignActivity, getCampaigns, insertCampaign } = await import('../lib/media-relations');
+  const db = await getDb();
+  const [user] = await db.insert(users).values({ email: 'pr@example.test', name: 'PR', passwordHash: 'x' } as never).returning();
+  const [brand, other] = await db.insert(projects).values([{ name: 'Linked', keywords: [] }, { name: 'Elsewhere', keywords: [] }]).returning();
+  const make = (name: string) => db.transaction((tx) => insertCampaign(tx, { projectId: brand.id, name, goal: 'sales' }));
+  const [first, second] = [await make('Launch'), await make('Launch')];
+  const plan = async (id: number) => (await db.select().from(campaignPlans).where(eq(campaignPlans.id, id)))[0];
+  const names = async () => (await getCampaigns(brand.id)).map(({ name, planId }) => [name, planId]).toSorted();
+  assert.deepEqual(await names(), [['Launch', first.planId], ['Launch', second.planId]], 'two planner campaigns may share a name');
+  await db.update(campaignPlans).set({ name: 'Renamed' }).where(eq(campaignPlans.id, second.planId));
+  assert.ok((await names()).some(([name]) => name === 'Renamed'));
+
+  const [draft, approved, post] = await db.insert(campaignContent).values([{ planId: first.planId, channel: 'pitch', parts: { subject: 'Draft' } }, { planId: first.planId, channel: 'pitch', parts: { subject: 'News' }, approvedAt: new Date() }, { planId: first.planId, channel: 'x', parts: { subject: 'No' }, approvedAt: new Date() }]).returning();
+  assert.deepEqual([await approvedPitch(first.prId, draft.id), await approvedPitch(first.prId, approved.id), await approvedPitch(first.prId, post.id), await approvedPitch(second.prId, approved.id)], [null, 'News', null, null]);
+
+  await db.insert(prCampaigns).values({ projectId: brand.id, name: 'launch' });
+  await db.insert(prPitches).values({ campaignId: first.prId, contentId: approved.id, recipient: 'Desk', subject: 'News', status: 'sent', activityDate: '2026-12-08' });
+  await deleteCampaign(await plan(first.planId));
+  await deleteCampaign(await plan(second.planId));
+  assert.deepEqual(await names(), [[`Launch (${first.planId})`, null], ['launch', null]].toSorted(), 'logged work stays under a free name, an empty log goes');
+  const { pitches } = await getCampaignActivity(brand.id, first.prId);
+  assert.deepEqual(pitches.map(({ subject, contentId }) => [subject, contentId]), [['News', null]]);
+
+  assert.equal(await adoptCampaign(other.id, first.prId, 'trust', user.id), null, 'another brand cannot take it');
+  const adopted = await adoptCampaign(brand.id, first.prId, 'trust', user.id);
+  assert.equal((await plan(adopted!)).name, `Launch (${first.planId})`);
+  assert.equal(await adoptCampaign(brand.id, first.prId, 'trust', user.id), null, 'only once');
+  assert.equal((await getCampaignActivity(brand.id, first.prId)).pitches.length, 1);
+});
+
+test('campaigns made before the link get their outreach row when the database is upgraded', async () => {
+  const { sql } = await import('drizzle-orm');
+  const { getDb } = await import('../lib/db');
+  const { migrate } = await import('../lib/db/migrate');
+  const { campaignPlans, projects } = await import('../lib/db/schema');
+  const { getCampaigns } = await import('../lib/media-relations');
+  const db = await getDb();
+  const [brand] = await db.insert(projects).values({ name: 'Older', keywords: [] }).returning();
+  const [plan] = await db.insert(campaignPlans).values({ projectId: brand.id, name: 'Before the link', goal: 'sales' }).returning();
+  await db.execute(sql`delete from schema_migrations where version = 8`);
+  assert.deepEqual(await migrate(db), [8]);
+  assert.deepEqual((await getCampaigns(brand.id)).map(({ name, planId }) => [name, planId]), [['Before the link', plan.id]]);
 });

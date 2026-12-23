@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/lib/db';
+import { getCampaigns } from '@/lib/media-relations';
 import { instagramAudienceItems, mentions, meta, prCampaigns, prPlacements, projects, youtubeBrandSettings } from '@/lib/db/schema';
 import { itemIdentity, projectCoverage } from '@/lib/one8-coverage';
 import { marketWhere, placedAudienceSql, placedSql } from '@/lib/markets';
@@ -323,8 +324,7 @@ export async function intelligenceFacets({ project }: IntelligenceContext) {
       where ${mentions.projectId} = ${project.id} and ${mentions.country} is not null group by 2
       union all select 'language', lower(${mentions.language}) from ${mentions}
       where ${mentions.projectId} = ${project.id} and ${mentions.language} is not null group by 2 order by 1, 2`),
-    db.select({ id: prCampaigns.id, name: prCampaigns.name }).from(prCampaigns)
-      .where(sql`${prCampaigns.projectId} = ${project.id}`).orderBy(prCampaigns.name),
+    getCampaigns(project.id).then((list) => list.map(({ id, name }) => ({ id, name })).toSorted((a, b) => a.name.localeCompare(b.name))),
   ]);
   return { values: facets.rows as { field: string; label: string }[], campaigns };
 }

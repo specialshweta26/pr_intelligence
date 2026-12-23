@@ -59,7 +59,7 @@ export const NAV: NavItem[] = [
   { href: '/media/markets', label: 'Market coverage', key: 'nav.markets', icon: Newspaper, also: ['india', 'countries', 'events'] },
   { href: '/media/review', label: 'Coverage review', key: 'nav.coverageReview', icon: SearchCheck, also: ['triage', 'prominence', 'priority', 'dismissed'] },
   { href: '/media/outlets', label: 'Outlets', key: 'nav.outlets', icon: Newspaper, also: ['tier', 'publications', 'reach', 'audience'] },
-  { href: '/media/campaigns', label: 'Campaigns & placements', key: 'nav.campaigns', icon: PenLine, also: ['pitches', 'outreach', 'coverage'] },
+  { href: '/media/campaigns', label: 'Pitches & placements', key: 'nav.campaigns', icon: PenLine, also: ['campaigns', 'outreach', 'coverage', 'journalists'] },
   { href: '/media/lists', label: 'Media Lists', key: 'nav.mediaLists', icon: Users, also: ['journalists', 'contacts', 'beats'] },
   { href: '/media/collection', label: 'Collection breakdown', key: 'nav.collection', icon: BarChart3, also: ['new articles', 'refresh counts', 'connector', 'feed'] },
   { href: '/emv', label: 'Media value', key: 'nav.emv', icon: IndianRupee, also: ['emv', 'earned'] },

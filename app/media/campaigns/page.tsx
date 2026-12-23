@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { EmptyState, PageHeader } from '@/components/ui';
+import { GOALS } from '@/lib/campaign-planner';
 import { coverageUrl } from '@/lib/brand-events';
 import { getBrandEvents, getCurrentProject } from '@/lib/data';
 import {
@@ -8,11 +9,12 @@ import {
 import { one8LeadLabels } from '@/lib/one8-coverage';
 import { publicationName } from '@/lib/pr-intelligence';
 import { isDemoMode } from '@/lib/session';
-import { confirmPlacement, createCampaign, logPitch, removePlacement, updatePitch } from '../actions';
+import { editorOf } from '@/lib/youtube/access';
+import { addToPlanner, confirmPlacement, createCampaign, logPitch, removePlacement, updatePitch } from '../actions';
 import { HiddenFields, RelationForm } from '../relation-form';
 import { fieldClass } from '../relation-styles';
 
-export const metadata = { title: 'Campaigns & placements' };
+export const metadata = { title: 'Pitches & placements' };
 
 const statuses = ['planned', 'sent', 'replied', 'declined'] as const;
 const dateLabel = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' });
@@ -45,8 +47,8 @@ export default async function CampaignsPage({ searchParams }: {
   if (isDemoMode()) return <EmptyState message="Campaigns are available in a signed-in workspace." />;
   const eventId = positiveId(params.event);
   const filters = eventId ? readEventFilters(params.days, params.country, params.query) : readEventFilters(undefined, undefined, undefined);
-  const [campaigns, contacts, groups] = await Promise.all([
-    getCampaigns(project.id), getMediaContacts(project.id), getBrandEvents(project.id, filters),
+  const [canEdit, campaigns, contacts, groups] = await Promise.all([
+    editorOf(project.id).then(Boolean), getCampaigns(project.id), getMediaContacts(project.id), getBrandEvents(project.id, filters),
   ]);
   const campaign = campaigns.find(({ id }) => id === positiveId(params.campaign)) ?? campaigns[0];
   const event = eventId ? groups.find(({ id }) => id === eventId) : undefined;
@@ -60,19 +62,25 @@ export default async function CampaignsPage({ searchParams }: {
   const articles = event ? editorialEventItems(event.items) : [];
   const campaignFields = { projectId: project.id, campaignId: campaign?.id };
 
+  const goalField = <label className="block text-xs text-slate-300">Goal
+    <select name="goal" className={`${fieldClass} mt-1`}>{Object.entries(GOALS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+  </label>;
+
   return <>
-    <PageHeader title="Campaigns & placements" subtitle={`${project.name} · Log pitches and confirm editorial coverage from Listening event groups.`} />
+    <PageHeader title="Pitches & placements" subtitle={`${project.name} · Log pitches and confirm editorial coverage from Listening event groups.`} />
     <div className="mb-4 flex flex-wrap gap-4 text-sm">
+      <Link className="text-sky-300 hover:underline" href={`/planner?rs=1&brand=${project.id}`}>Campaign planner</Link>
       <Link className="text-sky-300 hover:underline" href="/media/lists">Media Lists</Link>
       <Link className="text-sky-300 hover:underline" href="/listening?coverage=events">Browse Listening events</Link>
     </div>
     <div className="grid gap-4 xl:grid-cols-[21rem_minmax(0,1fr)]">
       <aside className="panel h-fit space-y-4 p-4">
         <div>
-          <h2 className="mb-2 text-sm font-semibold">Campaigns</h2>
+          <h2 className="text-sm font-semibold">Campaigns</h2>
+          <p className="mb-2 text-xs text-slate-400">The same campaigns as in the Campaign planner.</p>
           {campaigns.length ? <nav aria-label="PR campaigns" className="space-y-1">
             {campaigns.map((item) => <Link key={item.id} href={href(item.id, eventId, filters)} aria-current={item.id === campaign?.id ? 'page' : undefined}
-              className={`block rounded-lg px-3 py-2 text-sm ${item.id === campaign?.id ? 'bg-sky-400/15 text-sky-200' : 'text-slate-300 hover:bg-white/5'}`}>{item.name}</Link>)}
+              className={`block rounded-lg px-3 py-2 text-sm ${item.id === campaign?.id ? 'bg-sky-400/15 text-sky-200' : 'text-slate-300 hover:bg-white/5'}`}>{item.name}{item.planId === null && <span className="block text-xs text-slate-400">Not in the planner</span>}</Link>)}
           </nav> : <p className="text-sm text-slate-400">Create a campaign to start logging outreach and coverage.</p>}
         </div>
         <RelationForm action={createCampaign} label="Create campaign">
@@ -83,6 +91,7 @@ export default async function CampaignsPage({ searchParams }: {
           <label className="block text-xs text-slate-300">Objective (optional)
             <textarea name="objective" maxLength={600} rows={2} className={`${fieldClass} mt-1`} />
           </label>
+          {canEdit ? goalField : <p className="text-xs text-slate-400">Only the brand’s owner or an admin can add it to the planner.</p>}
         </RelationForm>
       </aside>
 
@@ -135,6 +144,8 @@ export default async function CampaignsPage({ searchParams }: {
         {campaign && activity && <>
           <section className="panel p-4">
             <h2 className="text-sm font-semibold">{campaign.name}</h2>
+            {campaign.planId !== null ? <Link href={`/planner/${campaign.planId}?rs=1&brand=${project.id}`} className="text-xs text-sky-300 hover:underline">Open in Campaign planner</Link>
+              : canEdit && <RelationForm action={addToPlanner} label="Add to Campaign planner" secondary className="mt-2 flex flex-wrap items-end gap-2"><HiddenFields fields={campaignFields} />{goalField}</RelationForm>}
             {campaign.objective && <p className="mt-1 text-sm text-slate-300">{campaign.objective}</p>}
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               {[['Logged pitches', activity.pitches.length], ['Confirmed placements', activity.placements.length],

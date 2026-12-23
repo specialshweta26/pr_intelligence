@@ -12,6 +12,7 @@ import { callClaudeDetailed, MODELS } from '@/lib/claude';
 import { getDb } from '@/lib/db';
 import { campaignContent, campaignPlans, projects } from '@/lib/db/schema';
 import { cleanHeadline, externalUrl } from '@/lib/headline';
+import { deleteCampaign, insertCampaign } from '@/lib/media-relations';
 import { brandContext } from '@/lib/intelligence-context';
 import { getIntelligenceEvidence, type IntelligenceContext } from '@/lib/intelligence-query';
 import { intelligenceScope } from '@/lib/intelligence-scope';
@@ -84,9 +85,9 @@ export async function startPlan(_previous: Result | null, form: FormData): Promi
   const now = new Date();
   const channels = [...new Set(form.getAll('channel').map(String))].filter(isChannel);
   const id = await (await getDb()).transaction(async (tx) => {
-    const [plan] = await tx.insert(campaignPlans).values({ ...values, ...!key && channels.length ? { channels: channels.map((channel) => CHANNELS[channel].label).join('\n') } : {} }).returning({ id: campaignPlans.id });
-    if (channels.length) await tx.insert(campaignContent).values(channels.map((channel) => ({ planId: plan.id, channel, day: values.startDate ?? null, updatedAt: now })));
-    return plan.id;
+    const { planId } = await insertCampaign(tx, { ...values, ...!key && channels.length ? { channels: channels.map((channel) => CHANNELS[channel].label).join('\n') } : {} });
+    if (channels.length) await tx.insert(campaignContent).values(channels.map((channel) => ({ planId, channel, day: values.startDate ?? null, updatedAt: now })));
+    return planId;
   });
   revalidatePath('/planner');
   redirect(planHref(project.id, id));
@@ -118,8 +119,9 @@ export async function savePlan(_previous: Result | null, form: FormData): Promis
 export async function deletePlan(_previous: Result | null, form: FormData): Promise<Result> {
   const found = await planOf(form);
   if (!found) return noAccess;
-  await found.db.delete(campaignPlans).where(found.mine);
+  await deleteCampaign(found.plan);
   revalidatePath('/planner');
+  revalidatePath('/media/campaigns');
   redirect(`/planner?rs=1&brand=${found.project.id}`);
 }
 

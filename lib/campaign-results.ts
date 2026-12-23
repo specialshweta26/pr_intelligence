@@ -11,7 +11,7 @@ import { themeLabel } from '@/lib/themes';
 type Project = Awaited<ReturnType<typeof getProjects>>[number];
 export type Span = NonNullable<ReturnType<typeof resultDays>>;
 /** Measures a campaign can have a target for. */
-export const MEASURES = { news: 'News articles', posts: 'Social posts', net: 'Net sentiment', impressions: 'Branded search impressions', clicks: 'Branded search clicks', orders: 'Orders', customers: 'New customers' } as const;
+export const MEASURES = { news: 'News articles', placements: 'Confirmed placements', posts: 'Social posts', net: 'Net sentiment', impressions: 'Branded search impressions', clicks: 'Branded search clicks', orders: 'Orders', customers: 'New customers' } as const;
 export type Measure = keyof typeof MEASURES;
 export type Cell = { value: number | null; href?: string };
 /** One measure over the three spans. `after` is missing until it can be counted; `change` is null when a comparison would mislead. */
@@ -20,6 +20,15 @@ export type ResultRow = { key?: Measure; label: string; before: Cell; during: Ce
 const row = (label: string, before: Cell, during: Cell, after: Cell | null, compared = true, note?: string): ResultRow => ({
   label, before, during, after, note, change: compared ? changeOf(during.value, before.value) : null, afterChange: compared && after ? changeOf(after.value, before.value) : null,
 });
+
+const indianDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+/** The articles the team confirmed as this campaign's own. Without any logged outreach there is no figure, rather than a zero. */
+export function placementResults({ pitches, placements }: { pitches: unknown[]; placements: { publishedAt: Date }[] }, span: Span, href: string): ResultRow {
+  const known = pitches.length + placements.length > 0;
+  const cell = ({ start, end }: Days): Cell => ({ value: known ? placements.filter(({ publishedAt }) => { const day = indianDay.format(publishedAt); return day >= start && day <= end; }).length : null, href });
+  // No change: these are counted for one campaign, so the days before it are not a level to compare with.
+  return { key: 'placements', label: 'Confirmed placements', before: cell(span.before), during: cell(span.during), after: span.after && cell(span.after), change: null, afterChange: null };
+}
 
 /** What was published and said in each span. Comments are left out for anyone who may not read them. */
 export async function coverageResults(project: Project, market: string | null, focus: Focus, span: Span, mayReadAudience: boolean): Promise<ResultRow[]> {
@@ -97,6 +106,7 @@ export function against(row: ResultRow, targets: Record<string, number>) {
 
 const TESTS: Record<Measure, string> = {
   news: 'Send the same story to two groups of journalists, with one different first line. Keep the line that gets more replies.',
+  placements: 'Pitch the same story to half of your list with a detail or sample only they get. Compare how many of each half publish.',
   posts: 'Post the same message in two formats, such as a reel and a carousel, on similar days. Keep the format people share more.',
   net: 'Answer the most common complaint first in half of your posts. Compare the comments under both halves.',
   impressions: 'Name the brand and product in the first line of half of your posts. See whether branded searches rise on those days.',

@@ -24,7 +24,7 @@ export default async function MediaListsPage({ searchParams }: {
   return <>
     <PageHeader title="Media Lists" subtitle={`${project.name} · Find journalists by beat and share lists with teammates who can access this project.`} />
     <div className="mb-4 flex flex-wrap gap-4 text-sm">
-      <Link className="text-sky-300 hover:underline" href="/media/campaigns">Campaigns & placements</Link>
+      <Link className="text-sky-300 hover:underline" href="/media/campaigns">Pitches & placements</Link>
       <Link className="text-sky-300 hover:underline" href="/media/intelligence">PR Intelligence</Link>
     </div>
     <div className="grid gap-4 xl:grid-cols-[21rem_minmax(0,1fr)]">

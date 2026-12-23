@@ -299,6 +299,11 @@ export const MIGRATIONS: Migration[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS campaign_content_plan ON campaign_content (plan_id, created_at)`,
   ] },
+  { version: 8, name: 'outreach belongs to a planner campaign', statements: [
+  `ALTER TABLE pr_campaigns ALTER COLUMN name DROP NOT NULL, ADD COLUMN IF NOT EXISTS plan_id INTEGER UNIQUE REFERENCES campaign_plans(id) ON DELETE SET NULL`,
+  `ALTER TABLE pr_pitches ADD COLUMN IF NOT EXISTS content_id INTEGER REFERENCES campaign_content(id) ON DELETE SET NULL`,
+  `INSERT INTO pr_campaigns (project_id, plan_id, created_at) SELECT project_id, id, created_at FROM campaign_plans ON CONFLICT (plan_id) DO NOTHING`,
+  ] },
 ];
 
 const checksum = (statements: string[]) => createHash('sha256').update(statements.join('\n;\n')).digest('hex').slice(0, 16);

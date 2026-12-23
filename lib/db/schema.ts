@@ -1,6 +1,5 @@
 import {
-  pgTable, serial, text, integer, real, jsonb, timestamp, date, boolean, primaryKey, doublePrecision, index, uniqueIndex,
-} from 'drizzle-orm/pg-core';
+  pgTable, serial, text, integer, real, jsonb, timestamp, date, boolean, primaryKey, doublePrecision, index, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export type Engagement = {
@@ -290,7 +289,10 @@ export const mediaListContacts = pgTable('media_list_contacts', {
 export const prCampaigns = pgTable('pr_campaigns', {
   id: serial('id').primaryKey(),
   projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
-  name: text('name').notNull(),
+  /** The planner campaign this outreach belongs to. Every one made in the planner has exactly one. */
+  planId: integer('plan_id').unique().references((): AnyPgColumn => campaignPlans.id, { onDelete: 'set null' }),
+  /** Null while a planner campaign gives it its name. Read it through getCampaigns. */
+  name: text('name'),
   objective: text('objective'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -298,6 +300,8 @@ export const prCampaigns = pgTable('pr_campaigns', {
 export const prPitches = pgTable('pr_pitches', {
   id: serial('id').primaryKey(),
   campaignId: integer('campaign_id').notNull().references(() => prCampaigns.id, { onDelete: 'cascade' }),
+  /** The approved pitch in the planner that was sent, if it was written there. */
+  contentId: integer('content_id').references((): AnyPgColumn => campaignContent.id, { onDelete: 'set null' }),
   recipient: text('recipient').notNull(),
   subject: text('subject').notNull(),
   status: text('status').$type<'planned' | 'sent' | 'replied' | 'declined'>().notNull(),

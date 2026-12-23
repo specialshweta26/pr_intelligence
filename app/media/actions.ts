@@ -6,14 +6,16 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { hydrateConnectorCredentials } from '@/lib/connector-credentials';
 import { newscatcher } from '@/lib/connectors/newscatcher';
-import { getCurrentProject } from '@/lib/data';
+import { isGoal } from '@/lib/campaign-planner';
+import { getCurrentProject, getProjects } from '@/lib/data';
 import { getDb } from '@/lib/db';
 import { mediaListContacts, mediaLists, prCampaigns, prPitches, prPlacements } from '@/lib/db/schema';
 import {
-  confirmCampaignPlacement, contactIdentity, journalistEvidence, positiveId,
+  adoptCampaign, approvedPitch, confirmCampaignPlacement, contactIdentity, insertCampaign, journalistEvidence, positiveId,
   readEventFilters, searchJournalists, uniqueJournalists, webUrl, type JournalistEvidence,
 } from '@/lib/media-relations';
 import { isDemoMode } from '@/lib/session';
+import { editorOf } from '@/lib/youtube/access';
 
 type Result = { ok: boolean; msg: string };
 type SearchResult = Result & { results?: JournalistEvidence[]; beat?: string };
@@ -24,6 +26,12 @@ const value = (form: FormData, name: string, limit: number) => {
 };
 const id = (form: FormData, name: string) => positiveId(form.get(name));
 const failure = (msg: string): Result => ({ ok: false, msg });
+
+/** Pitches and placements are shown here and on the campaign in the planner. */
+function refresh() {
+  revalidatePath('/media/campaigns');
+  revalidatePath('/planner', 'layout');
+}
 
 async function context(form: FormData) {
   if (isDemoMode()) return null;
@@ -123,21 +131,45 @@ export async function createCampaign(_previous: Result | null, form: FormData): 
   const name = value(form, 'name', 100);
   if (!name) return failure('Enter a campaign name.');
   const db = await getDb();
-  const [campaign] = await db.insert(prCampaigns).values({
-    projectId: ctx.project.id, name, objective: value(form, 'objective', 600) || null,
-  }).onConflictDoNothing().returning({ id: prCampaigns.id });
-  if (!campaign) return failure('A campaign with this name already exists.');
-  const params = new URLSearchParams({ campaign: String(campaign.id) });
+  const objective = value(form, 'objective', 600);
+  let campaignId: number;
+  // The planner's campaigns belong to its owner and admins. Anyone else can still keep a log of their outreach.
+  if (await editorOf(ctx.project.id)) {
+    const goal = value(form, 'goal', 20);
+    if (!isGoal(goal)) return failure('Choose a goal.');
+    campaignId = (await db.transaction((tx) => insertCampaign(tx, { projectId: ctx.project.id, name, goal, reason: objective, createdBy: ctx.user.id }))).prId;
+  } else {
+    const [campaign] = await db.insert(prCampaigns).values({ projectId: ctx.project.id, name, objective: objective || null }).onConflictDoNothing().returning({ id: prCampaigns.id });
+    if (!campaign) return failure('A campaign with this name already exists.');
+    campaignId = campaign.id;
+  }
+  const params = new URLSearchParams({ campaign: String(campaignId) });
   for (const key of ['event', 'days', 'country', 'query']) {
     const item = value(form, key, 160);
     if (item) params.set(key, item);
   }
-  revalidatePath('/media/campaigns');
+  refresh();
   redirect(`/media/campaigns?${params}`);
 }
 
+export async function addToPlanner(_previous: Result | null, form: FormData): Promise<Result> {
+  const access = await editorOf(id(form, 'projectId') ?? 0);
+  const campaignId = id(form, 'campaignId');
+  const goal = value(form, 'goal', 20);
+  if (!access || !campaignId) return failure('Only an admin or the brand’s owner can add a campaign to the planner.');
+  if (!isGoal(goal)) return failure('Choose a goal.');
+  const planId = await adoptCampaign(access.project.id, campaignId, goal, access.user.id);
+  if (!planId) return failure('This campaign is already in the planner.');
+  refresh();
+  redirect(`/planner/${planId}?rs=1&brand=${access.project.id}`);
+}
+
+/** The campaign of a form sent from here or from the planner, for someone who may open its brand. */
 async function campaignContext(form: FormData) {
-  const ctx = await context(form);
+  if (isDemoMode()) return null;
+  const [projects, user] = await Promise.all([getProjects(), getCurrentUser()]);
+  const project = projects.find((entry) => entry.id === id(form, 'projectId'));
+  const ctx = project && user ? { project, user } : null;
   const campaignId = id(form, 'campaignId');
   if (!ctx || !campaignId) return null;
   const db = await getDb();
@@ -154,7 +186,10 @@ function pitchStatus(form: FormData) {
 export async function logPitch(_previous: Result | null, form: FormData): Promise<Result> {
   const ctx = await campaignContext(form);
   if (!ctx) return failure('The campaign is unavailable.');
-  const subject = value(form, 'subject', 200);
+  const contentId = id(form, 'contentId');
+  const written = contentId ? await approvedPitch(ctx.campaignId, contentId) : null;
+  if (contentId && !written) return failure('Approve this pitch before you log it as sent.');
+  const subject = written ?? value(form, 'subject', 200);
   const activityDate = value(form, 'date', 10);
   const date = new Date(activityDate);
   const status = pitchStatus(form);
@@ -171,10 +206,10 @@ export async function logPitch(_previous: Result | null, form: FormData): Promis
   }
   if (!recipient) return failure('Choose a contact from a media list or enter a recipient.');
   await ctx.db.insert(prPitches).values({
-    campaignId: ctx.campaignId, recipient, subject, activityDate, status,
+    campaignId: ctx.campaignId, contentId, recipient, subject, activityDate, status,
     notes: value(form, 'notes', 1000) || null, loggedBy: ctx.user.id,
   });
-  revalidatePath('/media/campaigns');
+  refresh();
   return { ok: true, msg: 'Pitch logged.' };
 }
 
@@ -185,7 +220,7 @@ export async function updatePitch(_previous: Result | null, form: FormData): Pro
   if (!ctx || !pitchId || !status) return failure('The pitch is unavailable.');
   const [pitch] = await ctx.db.update(prPitches).set({ status })
     .where(and(eq(prPitches.id, pitchId), eq(prPitches.campaignId, ctx.campaignId))).returning({ id: prPitches.id });
-  revalidatePath('/media/campaigns');
+  refresh();
   return pitch ? { ok: true, msg: 'Pitch status updated.' } : failure('The pitch is unavailable.');
 }
 
@@ -199,7 +234,7 @@ export async function confirmPlacement(_previous: Result | null, form: FormData)
     projectId: ctx.project.id, campaignId, eventId, articleId, pitchId: id(form, 'pitchId'),
     userId: ctx.user.id, filters: readEventFilters(form.get('days'), form.get('country'), form.get('query')),
   });
-  revalidatePath('/media/campaigns');
+  refresh();
   return result;
 }
 
@@ -209,6 +244,6 @@ export async function removePlacement(_previous: Result | null, form: FormData):
   if (!ctx || !placementId) return failure('The placement is unavailable.');
   const [placement] = await ctx.db.delete(prPlacements)
     .where(and(eq(prPlacements.id, placementId), eq(prPlacements.campaignId, ctx.campaignId))).returning({ id: prPlacements.id });
-  revalidatePath('/media/campaigns');
+  refresh();
   return placement ? { ok: true, msg: 'Confirmation removed.' } : failure('The placement is unavailable.');
 }

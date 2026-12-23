@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { eq } from 'drizzle-orm';
 import { notFound, redirect } from 'next/navigation';
@@ -15,16 +16,18 @@ import { guideOf } from '@/lib/brand-guide';
 import { brandName } from '@/lib/brand-name';
 import { FIELDS, fixedScope, GOALS, lines, resultDays, type Field, type Goal } from '@/lib/campaign-planner';
 import { sourcesOf } from '@/lib/campaign-content';
-import { against, coverageResults, MEASURES, nextTest, orderResults, searchResults, type Cell, type ResultRow, type Span } from '@/lib/campaign-results';
+import { against, coverageResults, MEASURES, nextTest, orderResults, placementResults, searchResults, type Cell, type ResultRow, type Span } from '@/lib/campaign-results';
 import { aiStatus } from '@/lib/claude';
 import { getProjects } from '@/lib/data';
 import { getDb } from '@/lib/db';
 import { campaignContent, campaignPlans } from '@/lib/db/schema';
+import { getCampaignActivity, getCampaigns, getMediaContacts } from '@/lib/media-relations';
 import { intelligenceScope } from '@/lib/intelligence-scope';
 import { searchLink } from '@/lib/search-console/report';
 import { editorOf } from '@/lib/youtube/access';
 import { deletePlan, draftPlan, saveLesson, savePlan } from '../actions';
 import { ContentPlan } from '../content';
+import { pitchesHref, PrWork, type Activity } from '../pr-work';
 import { planState, TargetFields } from '../parts';
 
 export const metadata = { title: 'Campaign' };
@@ -44,6 +47,10 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   if (scope?.brand && scope.brand !== project.id) redirect(`/planner?${agilitasParams(scope)}`);
   const name = brandName(project.name);
   const [canEdit, ai, provider, guide, pieces] = await Promise.all([editorOf(project.id).then(Boolean), aiStatus(), aiProvider(), guideOf(project), getDb().then((db) => db.select().from(campaignContent).where(eq(campaignContent.planId, plan.id)))]);
+  const pr = (await getCampaigns(project.id)).find(({ planId }) => planId === plan.id);
+  const [activity, contacts] = await Promise.all([pr ? getCampaignActivity(project.id, pr.id) : { pitches: [], placements: [] }, getMediaContacts(project.id)]);
+  const people = [...new Map(contacts.map(({ contact }) => [contact.identity, { id: contact.id, name: contact.name, outlet: contact.outlet }])).values()];
+  const prHref = pr ? pitchesHref(project.id, pr.id) : '';
   const today = intelligenceScope({ period: 'today' }).end;
   const ids = { projectId: project.id, id: plan.id };
   const fields = Object.keys(FIELDS) as Field[];
@@ -82,22 +89,29 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
         {plan.proof.length > 0 && (ai.ready ? <div><RelationForm action={draftPlan} label="Add lines with AI" secondary className="space-y-2"><HiddenFields fields={ids} /></RelationForm>
           <p className="mt-1 max-w-md text-xs text-slate-500">Sends the sources above, the campaign name, the brand guide and earlier lessons to {AI_NAMES[provider] ?? provider}. Save your changes first.</p></div>
           : <p className="max-w-md text-xs text-slate-500">AI drafting is off: {ai.hasKey ? 'the AI spending limit is reached.' : 'no AI key is set.'} The brief works without it. <Link href="/settings" className={link}>Settings</Link></p>)}
-        <details className="text-xs"><summary className="cursor-pointer text-slate-400">Delete this campaign</summary><RelationForm action={deletePlan} label="Delete for good" secondary className="mt-2 space-y-2"><HiddenFields fields={ids} /></RelationForm></details>
+        <details className="text-xs"><summary className="cursor-pointer text-slate-400">Delete this campaign</summary><RelationForm action={deletePlan} label="Delete for good" secondary className="mt-2 space-y-2"><p className="text-slate-400">Its brief and content are deleted. Logged pitches and placements stay under Pitches & placements.</p><HiddenFields fields={ids} /></RelationForm></details>
       </div>
     </details>}
 
-    <ContentPlan pieces={pieces} ids={ids} canEdit={canEdit} aiReady={ai.ready} rules={{ avoid: guide.avoid, sources: sourcesOf(plan, guide), names: [name] }} />
+    <ContentPlan outreach={pr ? { campaignId: pr.id, today, contacts: people, pitches: activity.pitches } : null} pieces={pieces} ids={ids} canEdit={canEdit} aiReady={ai.ready} rules={{ avoid: guide.avoid, sources: sourcesOf(plan, guide), names: [name] }} />
+    {pr && <PrWork activity={activity} href={prHref} />}
 
-    <Suspense fallback={<div role="status" className="panel px-6 py-10 text-center text-sm text-slate-300">Counting before and after…</div>}><Results plan={plan} project={project} today={today} canEdit={canEdit} /></Suspense>
+    {/* A new key each time: otherwise a save anywhere on the page is not shown until everything here is counted again, and sometimes not at all. */}
+    <Suspense key={randomUUID()} fallback={<div role="status" className="panel px-6 py-10 text-center text-sm text-slate-300">Counting before and after…</div>}><Results plan={plan} project={project} today={today} canEdit={canEdit} activity={activity} prHref={prHref} /></Suspense>
+    {canEdit && plan.startDate ? <Section title="What we learned" note="Used when the AI helps with this brand’s next campaigns."><RelationForm action={saveLesson} label="Save lesson" secondary className="space-y-2"><HiddenFields fields={ids} />
+      <textarea key={plan.learned} name="learned" aria-label="What we learned" rows={3} maxLength={1500} defaultValue={plan.learned} className={fieldClass} /></RelationForm></Section>
+      : plan.learned && <Section title="What we learned"><p className="whitespace-pre-line text-sm text-slate-300">{plan.learned}</p></Section>}
   </div>;
 }
 
-async function Results({ plan, project, today, canEdit }: { plan: Plan; project: Project; today: string; canEdit: boolean }) {
+async function Results({ plan, project, today, canEdit, activity, prHref }: { activity: Activity; prHref: string; plan: Plan; project: Project; today: string; canEdit: boolean }) {
   if (!plan.startDate || !plan.endDate) return <Section title="Before and after"><p className="text-sm text-slate-400">Add the first and last day of the campaign to measure it.</p></Section>;
   const span = resultDays(plan.startDate, plan.endDate, today);
   if (!span) return <Section title="Before and after"><p className="text-sm text-slate-400">Results start the day after {dayName(plan.startDate)}, the first day of the campaign.</p></Section>;
   const linkOf = (days: { start: string; end: string }, more: Record<string, string>) => searchLink('/search/queries', project.id, fixedScope({ brand: project.id, market: undefined }, days.start, days.end), more);
-  const [coverage, search] = await Promise.all([coverageResults(project, plan.market, plan.focus, span, canEdit), searchResults(project.id, plan.focus, span, linkOf)]);
+  const [collected, search] = await Promise.all([coverageResults(project, plan.market, plan.focus, span, canEdit), searchResults(project.id, plan.focus, span, linkOf)]);
+  // Beside all news about the brand, the part the team can show it earned.
+  const coverage = collected.flatMap((row) => row.key === 'news' ? [row, placementResults(activity, span, prHref)] : [row]);
   const range = ({ start, end }: { start: string; end: string }) => start === end ? dayName(start) : `${dayName(start)} to ${dayName(end)}`;
   return <Section title="Before and after" note={`${span.length} ${span.length === 1 ? 'day' : 'days'} each. Before: ${range(span.before)}. During: ${range(span.during)}${span.running ? ', so far' : ''}. After: ${span.after ? range(span.after) : span.running ? 'once the campaign has ended' : `ready on ${dayName(span.afterFrom)}`}.`}>
     <Table title="News, social and community" rows={coverage} span={span} targets={plan.targets} />
@@ -105,8 +119,6 @@ async function Results({ plan, project, today, canEdit }: { plan: Plan; project:
     {canEdit ? <Suspense fallback={<p role="status" className="mt-5 text-sm text-slate-400">Reading orders. A long period can take a few minutes.</p>}><Orders project={project} span={span} today={today} plan={plan} rows={[...coverage, ...search ?? []]} /></Suspense>
       : <Next plan={plan} span={span} rows={[...coverage, ...search ?? []]} />}
     <p className="mt-5 text-xs text-slate-500">This shows what changed, not what caused it. Offers, seasons, matches, ads and news can move the same figures. When both figures are under 5 the change is called too few, because small numbers jump by chance.</p>
-    {canEdit ? <RelationForm action={saveLesson} label="Save lesson" secondary className="mt-5 space-y-2 border-t border-white/10 pt-4"><HiddenFields fields={{ projectId: project.id, id: plan.id }} /><label className="grid gap-1 text-sm text-slate-200">What we learned<span className="text-xs text-slate-400">Used when the AI helps with this brand’s next campaigns.</span><textarea name="learned" rows={3} maxLength={1500} defaultValue={plan.learned} className={fieldClass} /></label></RelationForm>
-      : plan.learned && <p className="mt-5 whitespace-pre-line text-sm text-slate-300"><span className="text-slate-400">What we learned:</span> {plan.learned}</p>}
   </Section>;
 }
 
