@@ -73,3 +73,33 @@ test('a project refresh reads comments on every owned account, even when one acc
   assert.deepEqual(saved.map(({ source }) => source).sort(), ['comment', 'reply']);
   await db.delete(projects).where(eq(projects.id, project.id));
 });
+
+test("a brand reads hashtags with its own connected account, so other brands do not use up its weekly limit", async (t) => {
+  const { getDb, getMeta } = await import('../lib/db');
+  const { instagramOwnedAccounts, projects } = await import('../lib/db/schema');
+  const { ingestProject } = await import('../lib/ingest');
+  const { reserveInstagramHashtag } = await import('../lib/instagram-hashtag-budget');
+  const askedAs: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string | URL) => {
+    const url = new URL(input);
+    if (url.hostname !== 'graph.facebook.com') throw new Error('offline');
+    if (url.pathname.endsWith('/recently_searched_hashtags')) return Response.json({ data: Array.from({ length: 30 }, (_, id) => ({ id })) });
+    if (url.searchParams.get('q') === 'refused') return Response.json({ error: { message: 'Invalid parameter' } }, { status: 400 });
+    if (url.searchParams.has('q')) { askedAs.push(url.searchParams.get('user_id')!); return Response.json({ data: [{ id: '1' }] }); }
+    return Response.json({ data: [] });
+  });
+  for (let i = 0; i < 30; i++) await reserveInstagramHashtag('456', `taken${i}`);
+  const db = await getDb();
+  const [project] = await db.insert(projects).values({ name: 'Own account', keywords: ['ownbrand'], instagramHashtags: ['ownbrand', 'refused'] }).returning();
+  const report = async () => (await getMeta<InstagramWatchlistReport>(instagramWatchlistReportKey(project.id)))!.results;
+
+  await ingestProject(project);
+  assert.deepEqual((await report()).map(({ state }) => state), ['quota', 'quota'], 'the shared account is used up');
+  await db.insert(instagramOwnedAccounts).values({ projectId: project.id, accountId: '789', username: 'ownbrand' });
+  await ingestProject(project);
+  assert.deepEqual(askedAs, ['789']);
+  const [read, refused] = await report();
+  assert.equal(read.state, 'ok');
+  assert.match(refused.issue!, /all 30 hashtags/);
+  await db.delete(projects).where(eq(projects.id, project.id));
+});

@@ -87,7 +87,9 @@ test('Instagram repeats a dropped request once, but never a refused one', async 
   const connection = { accountId: '456', token: 'fixture-only' };
   let calls = 0;
   let reply = () => Response.json({ data: [] });
-  t.mock.method(globalThis, 'fetch', async () => {
+  t.mock.method(globalThis, 'fetch', async (input: string | URL) => {
+    // After a refusal the account's own list is read, to tell the weekly limit apart. Only hashtag requests are counted.
+    if (String(input).includes('/recently_searched_hashtags')) return Response.json({ data: [] });
     if (++calls === 1) throw new DOMException('timed out', 'TimeoutError');
     return reply();
   });

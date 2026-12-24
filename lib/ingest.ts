@@ -6,6 +6,7 @@ import { mentions, projects, benchmarkEntities } from '@/lib/db/schema';
 import { CONNECTORS, kindOf } from '@/lib/connectors';
 import { gdelt } from '@/lib/connectors/gdelt';
 import { newsapiAi } from '@/lib/connectors/newsapi-ai';
+import { hashtagConnection } from '@/lib/owned-instagram';
 import { defaultMarket } from '@/lib/markets';
 import { gdeltHttp } from '@/lib/gdelt-http';
 import { collectInstagramHashtag, instagram, instagramConnection } from '@/lib/connectors/instagram';
@@ -315,7 +316,8 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
   if (rss && q.rssFeeds?.length) {
     jobs.push({ connectorId: rss.id, scope: 'project', terms: ['feeds'], fetch: () => rss.fetchMentions(q) });
   }
-  const connection = enabled.includes(instagram) ? instagramConnection() : null;
+  const shared = enabled.includes(instagram) ? instagramConnection() : null;
+  const connection = shared && await hashtagConnection(project.id, shared);
   const instagramTags = connection ? instagramWatchlist(project) : [];
   const hashtagResults: InstagramHashtagResult[] = [];
   const reportKey = instagramWatchlistReportKey(project.id);

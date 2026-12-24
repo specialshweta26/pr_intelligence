@@ -1,7 +1,7 @@
 import type { Connector, RawMention } from './types';
 import { fetchJson, truncate, publishedDate } from './util';
 import { cfg } from '@/lib/connector-config';
-import { normalizeInstagramHashtags } from '@/lib/instagram-watchlist';
+import { INSTAGRAM_HASHTAG_LIMIT, normalizeInstagramHashtags } from '@/lib/instagram-watchlist';
 import { instagramFormat } from '@/lib/instagram-formats';
 
 const GRAPH = new URL('https://graph.facebook.com/v21.0/');
@@ -46,6 +46,14 @@ async function metaJson<T>(url: string, init: RequestInit): Promise<T> {
     if (error instanceof Error && /^HTTP 4/.test(error.message)) throw error;
     return fetchJson<T>(url, init);
   }
+}
+
+/** Meta answers a hashtag above the weekly limit with a plain HTTP 400. The account's own list tells that apart from other refusals. */
+async function weeklyLimitReached(accountId: string, init: RequestInit) {
+  try {
+    const used = await fetchJson<{ data?: unknown[] }>(new URL(`${accountId}/recently_searched_hashtags?limit=${INSTAGRAM_HASHTAG_LIMIT}`, GRAPH).href, init);
+    return (used.data?.length ?? 0) >= INSTAGRAM_HASHTAG_LIMIT;
+  } catch { return false; }
 }
 
 function toMention(media: IgMedia, tag: string): RawMention[] {
@@ -102,7 +110,9 @@ export async function collectInstagramHashtag(tag: string, connection: NonNullab
     }
   } catch (error) {
     const http = error instanceof Error ? error.message.match(/^HTTP \d{3}/)?.[0] : undefined;
-    issue = http ? `Meta returned ${http}.`
+    issue = http === 'HTTP 400' && !pages && await weeklyLimitReached(accountId, init)
+      ? `This Instagram account has used all ${INSTAGRAM_HASHTAG_LIMIT} hashtags Meta allows it in seven days. Connect the brand’s own account, or shorten the lists.`
+      : http ? `Meta returned ${http}.`
       : error instanceof Error && error.name === 'TimeoutError' ? 'Meta did not reply in time. The next refresh tries again.'
       : 'Could not complete the Instagram hashtag request.';
   }

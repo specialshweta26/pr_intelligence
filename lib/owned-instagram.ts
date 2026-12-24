@@ -90,6 +90,19 @@ export async function getOwnedInstagramAccounts(project: Project) {
   ];
 }
 
+/**
+ * The account a brand's hashtags are read with, and its token. Meta allows each account 30 different hashtags in seven
+ * days, so a brand uses its own connected account, and the shared one only until it has one.
+ */
+export async function hashtagConnection(projectId: number, shared: { token: string; accountId: string }) {
+  const own = await (await getDb()).select({ accountId: instagramOwnedAccounts.accountId }).from(instagramOwnedAccounts)
+    .where(eq(instagramOwnedAccounts.projectId, projectId)).orderBy(instagramOwnedAccounts.addedAt, instagramOwnedAccounts.accountId);
+  if (!own.length || own.some(({ accountId }) => accountId === shared.accountId)) return shared;
+  const [{ accountId }] = own;
+  const token = await ownedInstagramToken(projectId, accountId);
+  return token ? { token, accountId } : shared;
+}
+
 export async function ownedInstagramToken(projectId: number, accountId: string | null) {
   if (!accountId) return undefined;
   const db = await getDb();

@@ -510,7 +510,7 @@ function ProjectFields({ project }: { project: Project | null }) {
         <textarea name="instagramHashtags" defaultValue={project ? instagramWatchlist(project).map((tag) => `#${tag}`).join('\n') : ''}
           rows={3} maxLength={3100} className={`${inputCls} mt-1 resize-y`} placeholder="#brandname, #campaign" />
         <span className="mt-1 block">Separate hashtags with commas or new lines. Each refresh checks the whole list, except tags checked in the last hour. Put the most important first.
-          Meta limits the connected Instagram account to {INSTAGRAM_HASHTAG_LIMIT} distinct hashtags over seven days, shared by all brands.
+          Meta limits the connected Instagram account to {INSTAGRAM_HASHTAG_LIMIT} distinct hashtags over seven days. A brand with its own connected account has its own allowance; the others share one.
           Clear the watchlist and save to pause hashtag collection for this project.</span>
       </label>
       <details className="rounded-lg border border-[var(--border)] px-3 py-2">
