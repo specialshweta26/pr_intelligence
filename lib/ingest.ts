@@ -355,15 +355,21 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
     });
   }
   const searchConnectors = enabled.filter((connector) => connector.id !== 'rss' && connector !== instagram && connector !== newsapiAi);
-  // Every search spends a token, so one search a day asks for all the brand's terms, however often the brand is refreshed.
-  // The resume points say when it was last read, so a refresh that broke off before saving them is read again.
+  // Every search spends a token and lists its newest 100 articles. The brand has a search of its own, so much-written-about
+  // competitors do not take its places; all other names share a second one. Each runs once a day, however often the brand is
+  // refreshed. The resume points say when it was last read, so a refresh that broke off before saving them is read again.
   const cursors = await readCursors(project.id);
-  const lastRead = Math.max(0, ...[...cursors.values()].filter(({ source }) => source === newsapiAi.id).map(({ lastOkAt }) => lastOkAt?.getTime() ?? 0));
-  if (enabled.includes(newsapiAi) && Date.now() - lastRead >= 20 * 3600_000) {
+  if (enabled.includes(newsapiAi)) {
     const market = defaultMarket(project.marketMode);
-    const anyTerms = [...new Set(searchPlan ? searchPlan.flatMap(({ anchor }) => anchor) : q.anyTerms)];
-    jobs.push({ connectorId: newsapiAi.id, scope: 'project', terms: anyTerms,
-      fetch: (since) => newsapiAi.fetchMentions({ ...q, anyTerms, countries: market ? [market] : [], since }) });
+    const subject = new Set(plan?.concepts.filter(({ role }) => role === 'subject').flatMap(({ terms }) => terms.map(lc)));
+    const isBrand = (entry: CompiledQuery) => entry.exactOne8 || entry.anchor.some((term) => subject.has(lc(term)));
+    const brandTerms = [...new Set(searchPlan?.filter(isBrand).flatMap(({ anchor }) => anchor))];
+    const otherTerms = [...new Set(searchPlan ? searchPlan.filter((entry) => !isBrand(entry)).flatMap(({ anchor }) => anchor) : q.anyTerms)];
+    for (const [anyTerms, terms] of [[brandTerms, brandTerms.map((term) => `brand:${term}`)], [otherTerms, otherTerms]]) {
+      if (!terms.some((term) => Date.now() - (cursors.get(`${newsapiAi.id}|${term}`)?.lastOkAt?.getTime() ?? 0) >= 20 * 3600_000)) continue;
+      jobs.push({ connectorId: newsapiAi.id, scope: 'project', terms,
+        fetch: (since) => newsapiAi.fetchMentions({ ...q, anyTerms, countries: market ? [market] : [], since }) });
+    }
   }
   if (searchPlan) {
     for (const c of searchConnectors) {
