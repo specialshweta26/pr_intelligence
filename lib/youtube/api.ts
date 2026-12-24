@@ -51,7 +51,8 @@ export async function youtubeApi<T>(endpoint: 'search' | 'videos' | 'channels' |
     } catch (error) {
       message = clean(error instanceof Error ? error.message : String(error));
     }
-    if (reason === 'quotaExceeded' || reason === 'dailyLimitExceeded') {
+    // A used-up daily search limit comes as rateLimitExceeded too. Only its message tells it from a limit per minute.
+    if (reason === 'quotaExceeded' || reason === 'dailyLimitExceeded' || (/^(?:rateLimitExceeded|RESOURCE_EXHAUSTED)$/.test(reason) && /\bper day\b/i.test(message))) {
       const until = nextQuotaReset();
       await blockQuota(until);
       await log(endpoint, status, reason, message, options.windowId);

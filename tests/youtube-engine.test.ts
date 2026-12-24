@@ -239,6 +239,20 @@ test('used-up quota stops everything, keeps the page reached, and carries on aft
   assert.equal((await db.select().from(schema.youtubeVideos)).length, 120);
 });
 
+test('a used-up daily search limit waits for the reset, and is not tried again as a short limit', async () => {
+  const { db, schema, jobs, projectId } = await setup('Day limit');
+  const { setMeta } = await import('../lib/db');
+  fake.calls = [];
+  fake.fail = () => ({ status: 429, body: { error: { message: "Quota exceeded for quota metric 'Search Queries' and limit 'Search Queries per day'.", errors: [{ reason: 'rateLimitExceeded' }] } } });
+  await jobs.startBackfill(projectId, 3);
+  assert.equal((await jobs.youtubeTick()).reason, 'quota');
+  assert.equal(fake.calls.length, 1);
+  const w = schema.youtubeCollectionWindows;
+  assert.deepEqual((await db.select().from(w).where(and(eq(w.projectId, projectId), eq(w.status, 'failed')))), []);
+  fake.fail = null;
+  await setMeta('youtube_quota_block', null);
+});
+
 test('a backfill cannot use the searches kept for the schedule, and scheduled work goes first', async () => {
   const { db, schema, jobs, saveYoutubeSettings, projectId } = await setup('Reserve');
   await saveYoutubeSettings({ searchesPerDay: 5, reservedSearches: 3 });
