@@ -35,7 +35,8 @@ export async function saveCursors(projectId: number, source: string, terms: stri
   if (!terms.length) return;
   const db = await getDb();
   const now = new Date();
-  await db.insert(sourceCursors).values(terms.map((term) => ({
+  // Searches of one brand can share a term, and one save may not write the same row twice.
+  await db.insert(sourceCursors).values([...new Set(terms)].map((term) => ({
     projectId, source, term, lastTryAt: now, lastCount: result.count,
     lastOkAt: result.ok ? result.startedAt : null, lastError: result.ok ? null : (result.error ?? 'Failed').slice(0, 300),
   }))).onConflictDoUpdate({

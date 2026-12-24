@@ -356,16 +356,14 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
   }
   const searchConnectors = enabled.filter((connector) => connector.id !== 'rss' && connector !== instagram && connector !== newsapiAi);
   // Every search spends a token, so one search a day asks for all the brand's terms, however often the brand is refreshed.
-  const dailyKey = `newsapi_ai_read_p${project.id}`;
-  const lastRead = enabled.includes(newsapiAi) ? await getMeta<string>(dailyKey) : null;
-  if (enabled.includes(newsapiAi) && !(lastRead && Date.now() - Date.parse(lastRead) < 20 * 3600_000)) {
+  // The resume points say when it was last read, so a refresh that broke off before saving them is read again.
+  const cursors = await readCursors(project.id);
+  const lastRead = Math.max(0, ...[...cursors.values()].filter(({ source }) => source === newsapiAi.id).map(({ lastOkAt }) => lastOkAt?.getTime() ?? 0));
+  if (enabled.includes(newsapiAi) && Date.now() - lastRead >= 20 * 3600_000) {
     const market = defaultMarket(project.marketMode);
-    const anyTerms = searchPlan ? searchPlan.flatMap(({ anchor }) => anchor) : q.anyTerms;
-    jobs.push({ connectorId: newsapiAi.id, scope: 'project', terms: anyTerms, async fetch(since) {
-      const found = await newsapiAi.fetchMentions({ ...q, anyTerms, countries: market ? [market] : [], since });
-      await setMeta(dailyKey, new Date().toISOString());
-      return found;
-    } });
+    const anyTerms = [...new Set(searchPlan ? searchPlan.flatMap(({ anchor }) => anchor) : q.anyTerms)];
+    jobs.push({ connectorId: newsapiAi.id, scope: 'project', terms: anyTerms,
+      fetch: (since) => newsapiAi.fetchMentions({ ...q, anyTerms, countries: market ? [market] : [], since }) });
   }
   if (searchPlan) {
     for (const c of searchConnectors) {
@@ -417,7 +415,6 @@ export async function ingestProject(project: typeof projects.$inferSelect, { has
   }
 
   const startedAt = new Date();
-  const cursors = await readCursors(project.id);
   // Instagram hashtags keep their own resume point, in the watchlist report.
   const results = await runJobs(jobs, (job) => job.instagram ? undefined : sinceFor(cursors, job.connectorId, job.terms, startedAt));
   const outcomes = new Map<string, { ok: boolean; errors: string[] }>();
