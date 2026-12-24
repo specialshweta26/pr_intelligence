@@ -123,10 +123,8 @@ export const floorOf = (rows: QueryRow[]) => Math.max(50, Math.round(rows.reduce
 
 /** The click rate this site gets at each position, apart for branded searches, which are clicked far more. */
 function usualRate(rows: QueryRow[]) {
-  const groups = new Map<string, Figures[]>();
   const key = (row: QueryRow) => `${row.kind === 'brand'}:${Math.round(row.now.position ?? 0)}`;
-  for (const row of rows) groups.set(key(row), [...groups.get(key(row)) ?? [], row.now]);
-  const rates = new Map([...groups].map(([name, list]) => [name, ctr(add(list)) ?? 0]));
+  const rates = new Map([...Map.groupBy(rows, key)].map(([name, list]) => [name, ctr(add(list.map(({ now }) => now))) ?? 0]));
   return (row: QueryRow) => rates.get(key(row)) ?? 0;
 }
 
@@ -140,8 +138,7 @@ export function findRows(rows: QueryRow[], window: Window, pages: Pair[] = []): 
   const falling = earlier.filter(({ now, before }) => before.impressions >= least && now.impressions <= before.impressions * 0.7).toSorted((a, b) => (b.before.impressions - b.now.impressions) - (a.before.impressions - a.now.impressions));
   // A search that vanished has no position any more, so nobody can say whether the ranking or the demand went.
   const worse = ({ now, before }: QueryRow) => now.position === null || before.position === null ? null : now.position - before.position;
-  const byTerm = new Map<number, Pair[]>();
-  for (const pair of pages) if (pair.kind !== 'brand' && pair.now.impressions) byTerm.set(pair.termId, [...byTerm.get(pair.termId) ?? [], pair]);
+  const byTerm = Map.groupBy(pages.filter(({ kind, now }) => kind !== 'brand' && now.impressions), ({ termId }) => termId);
   const competing = new Set([...byTerm].filter(([, list]) => { const all = add(list.map(({ now }) => now)).impressions; return list.filter(({ now }) => now.impressions >= all * 0.2).length > 1; }).map(([id]) => id));
   return {
     rising: earlier.filter(({ now, before }) => now.impressions >= least && before.impressions > 0 && now.impressions >= before.impressions * 1.5).toSorted((a, b) => (b.now.impressions - b.before.impressions) - (a.now.impressions - a.before.impressions)),

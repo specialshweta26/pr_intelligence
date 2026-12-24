@@ -195,6 +195,16 @@ export async function readAttribution(projectId: number, { start, end }: { start
   }
 }
 
+/**
+ * Orders for a page. A gateway in front of the app cuts a page off after 30 seconds, and the CDP can take a minute, so the
+ * page says it is still reading instead. The reading goes on and is kept, so opening the page again finds it.
+ */
+export async function inTime<T>(work: Promise<T>, limit = 20_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new AttributionError('wait', 'The CDP is still reading these orders from Shopify. Try again in a minute.')), limit); });
+  try { return await Promise.race([work, late]); } finally { clearTimeout(timer); }
+}
+
 /** The days to ask for: never the future, never more than the CDP allows. */
 export function attributionDays(scope: { start: string; end: string }, today: string) {
   const end = scope.end > today ? today : scope.end;

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { adStockOf } from '@/lib/ad-stock';
-import { AttributionError, connectedBrands, readAttribution, type Attribution } from '@/lib/attribution';
+import { AttributionError, connectedBrands, inTime, readAttribution, type Attribution } from '@/lib/attribution';
 import type { User } from '@/lib/auth';
 import { getBenchmarkEntities } from '@/lib/data';
 import { getDb } from '@/lib/db';
@@ -26,8 +26,9 @@ export async function salesOf(projectId: number, week: Week, today: string, mayR
   if (!mayRead) return { state: 'hidden' };
   if (!(projectId in await connectedBrands())) return { state: 'off' };
   try {
-    const now = await readAttribution(projectId, week, { today });
-    const before = await readAttribution(projectId, { start: week.previousStart, end: week.previousEnd }, { today });
+    const [now, before] = await inTime((async () => [
+      await readAttribution(projectId, week, { today }), await readAttribution(projectId, { start: week.previousStart, end: week.previousEnd }, { today }),
+    ])());
     return { state: 'ready', now: now.data, before: before.data, issue: now.issue ?? before.issue };
   } catch (error) {
     if (error instanceof AttributionError) return { state: 'failed', issue: error.message };

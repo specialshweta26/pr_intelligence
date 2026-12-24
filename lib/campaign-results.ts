@@ -1,4 +1,4 @@
-import { AttributionError, connectedBrands, readAttribution } from '@/lib/attribution';
+import { AttributionError, connectedBrands, inTime, readAttribution } from '@/lib/attribution';
 import { changeOf, fixedScope, type Days, type Focus, type resultDays } from '@/lib/campaign-planner';
 import type { getProjects } from '@/lib/data';
 import { scopedContext } from '@/lib/intelligence-context';
@@ -112,9 +112,8 @@ export async function orderResults(projectId: number, span: Span, today: string)
   if (!(projectId in await connectedBrands())) return null;
   try {
     // One after another: the CDP reads Shopify for each, and limits how often it can be asked.
-    const before = (await readAttribution(projectId, span.before, { today })).data;
-    const during = (await readAttribution(projectId, span.during, { today })).data;
-    const after = span.after && (await readAttribution(projectId, span.after, { today })).data;
+    const read = async (days: Days) => (await readAttribution(projectId, days, { today })).data;
+    const { before, during, after } = await inTime((async () => ({ before: await read(span.before), during: await read(span.during), after: span.after && await read(span.after) }))());
     const make = (label: string, key: 'orders' | 'newCustomers' | 'revenue') => {
       const cell = (data: typeof before, days: Days): Cell => ({ value: Math.round(data.totals[key]), href: `/attribution?rs=1&brand=${projectId}&period=custom&start=${days.start}&end=${days.end}` });
       return row(label, cell(before, span.before), cell(during, span.during), after && cell(after, span.after!));

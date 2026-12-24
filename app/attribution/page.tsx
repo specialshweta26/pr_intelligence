@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { EmptyState, PageHeader } from '@/components/ui';
 import { dayName, stamp } from '@/app/youtube/parts';
 import { getAgilitasScope } from '@/lib/agilitas-scope-server';
-import { attributionDays, AttributionError, connectedBrands, MAX_DAYS, readAttribution } from '@/lib/attribution';
+import { attributionDays, AttributionError, connectedBrands, MAX_DAYS, inTime, readAttribution } from '@/lib/attribution';
 import { brandName } from '@/lib/brand-name';
 import { getCurrentProject } from '@/lib/data';
 import { intelligenceScope } from '@/lib/intelligence-scope';
@@ -35,7 +35,7 @@ function Message({ text, href, action }: { text: string; href: string; action: s
 }
 
 async function Orders({ projectId, days, today, setup }: { projectId: number; days: { start: string; end: string; cut: boolean }; today: string; setup: string }) {
-  const result = await readAttribution(projectId, days, { today }).catch((error: unknown) => {
+  const result = await inTime(readAttribution(projectId, days, { today })).catch((error: unknown) => {
     if (error instanceof AttributionError) return error;
     throw error;
   });

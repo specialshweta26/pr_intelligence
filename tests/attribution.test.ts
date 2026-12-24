@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
-import { attributionDays, AttributionError, connectBrand, connectedBrands, connectKey, disconnectBrand, parseAttribution, readAttribution } from '../lib/attribution';
+import { attributionDays, AttributionError, connectBrand, connectedBrands, connectKey, disconnectBrand, parseAttribution, inTime, readAttribution } from '../lib/attribution';
 import { getMeta } from '../lib/db';
 import { fakeCdp, madeUpOrders, report, type Fake } from './attribution-fake';
 
@@ -79,4 +79,13 @@ test('one key serves several brands, and each still reads its own store only', a
   assert.deepEqual([cdp.asked.at(-1)?.query.brandId, reading.data.stores.map(({ domain }) => domain)], ['b2', ['two.example']]);
   assert.deepEqual((await connectKey(3, 'single', projects, { send })).connected, [{ id: 3, stores: ['kit.example'] }], 'a key for one brand stays with the brand it was added to');
   await assert.rejects(connectKey(3, 'wrong', projects, { send }), refuses('key'));
+});
+
+test('a page does not wait longer than the gateway allows', async () => {
+  let finish: (value: string) => void = () => undefined;
+  const slow = new Promise<string>((resolve) => { finish = resolve; });
+  await assert.rejects(inTime(slow, 5), refuses('wait', /still reading/));
+  finish('kept');
+  assert.equal(await inTime(slow, 1_000), 'kept', 'the reading went on');
+  await assert.rejects(inTime(Promise.reject(new Error('other')), 1_000), /other/);
 });

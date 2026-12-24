@@ -126,3 +126,14 @@ test('a property is read day by day, continues after a limit, and is reported on
   assert.equal(await report.propertyOf(other.id), null, 'a brand without a property stays a placeholder');
   assert.ok((await db.select().from(searchDays)).length);
 });
+
+test('tens of thousands of searches are sorted into findings without holding up the server', async () => {
+  const report = await import('@/lib/search-console/report');
+  const figures = { clicks: 1, impressions: 100, position: 1 };
+  const rows = Array.from({ length: 80_000 }, (_, id) => ({ id, query: `search ${id}`, kind: 'other' as const, segment: 'other' as never, intent: 'other' as never, product: null, now: figures, before: figures }));
+  const window = { start: '2026-06-20', end: '2026-07-08', days: 19, previousStart: '2026-06-01', previousEnd: '2026-06-19', compared: true, preliminary: false, unread: 0 };
+  const from = performance.now();
+  assert.equal(report.findRows(rows, window).rising.length, 0);
+  // Copying the list for every row took over ten seconds.
+  assert.ok(performance.now() - from < 3_000);
+});

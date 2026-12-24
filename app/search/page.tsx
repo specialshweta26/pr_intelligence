@@ -28,9 +28,9 @@ export default async function SearchPage() {
   ]);
   const queries = (more: Record<string, string>) => link('/search/queries', more);
   const group = <K extends string>(by: (row: QueryRow) => K | null) => {
-    const map = new Map<K, QueryRow[]>();
-    for (const row of rows) { const key = by(row); if (key) map.set(key, [...map.get(key) ?? [], row]); }
-    return [...map].map(([key, list]) => ({ key, ...addCompared(list) })).filter(({ now }) => now.impressions).toSorted((a, b) => b.now.impressions - a.now.impressions);
+    // Never copy a list per row here: a brand has tens of thousands of searches, and the whole server waits while they are grouped.
+    const map = Map.groupBy(rows, by);
+    return [...map].flatMap(([key, list]) => key ? [[key, list] as const] : []).map(([key, list]) => ({ key, ...addCompared(list) })).filter(({ now }) => now.impressions).toSorted((a, b) => b.now.impressions - a.now.impressions);
   };
   const [kinds, segments, intents, products] = [group((row) => row.kind), group((row) => row.segment), group((row) => row.kind === 'unrelated' ? null : row.intent), group((row) => row.product)];
   const empty: Compared = { now: add([]), before: add([]) };
