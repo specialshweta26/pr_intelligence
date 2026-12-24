@@ -154,7 +154,6 @@ function ProjectSelect({ projects, currentId, compact }: {
 }
 
 const pageParents: Record<string, string> = {
-  '/verifiche': '/riscontri', '/evidenze': '/riscontri', '/podcast': '/riscontri',
   '/narratives': '/story', '/timeline': '/story', '/stakeholders': '/story', '/messages': '/story', '/people': '/measures',
 };
 

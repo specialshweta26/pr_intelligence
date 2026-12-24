@@ -27,12 +27,6 @@ const GROUPS: Record<string, { href: string; label: string; it?: string }[]> = {
     { href: '/measures', label: 'Measures' },
     { href: '/people', label: 'People' },
   ],
-  facts: [
-    { href: '/riscontri', label: 'Cross-checks', it: 'Riscontri' },
-    { href: '/verifiche', label: 'Fact checks', it: 'Verifiche' },
-    { href: '/evidenze', label: 'Clinical trials', it: 'Studi clinici' },
-    { href: '/podcast', label: 'Podcasts', it: 'Podcast' },
-  ],
 };
 
 export function SectionTabs({ group, lang = 'en' }: { group: keyof typeof GROUPS | string; lang?: 'it' | 'en' }) {

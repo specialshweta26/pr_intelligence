@@ -352,7 +352,7 @@ export function createAgilitasMcpServer(): McpServer {
       if ('error' in found) return fail(found.error);
       const { project } = found;
       const d = await trialsData(project.id);
-      if (!d.terms.length) return ok({ terms: [] }, 'This project does not follow any clinical trial terms yet (page "Clinical trials").');
+      if (!d.terms.length) return ok({ terms: [] }, 'This project does not follow any clinical trial terms yet.');
       return ok({
         terms: d.terms, total: d.total, cited_in_news: d.withNews,
         by_status: d.byStatus, by_phase: d.byPhase, sponsors: d.sponsors,
